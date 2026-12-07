@@ -1,0 +1,475 @@
+# Curated vulnerable / fixed pairs - Go (net/http, Gin, GORM, database/sql).
+# `// VULN` marks the vulnerable line(s); markers are stripped before the code is used anywhere.
+
+- id: go-sprintf-sqli
+  language: go
+  framework: net/http
+  cwe: CWE-89
+  severity: critical
+  title: SQL query built with fmt.Sprintf
+  vulnerable: |
+    func getUser(w http.ResponseWriter, r *http.Request) {
+        email := r.URL.Query().Get("email")
+        query := fmt.Sprintf("SELECT id, name FROM users WHERE email = '%s'", email) // VULN
+        var u User
+        if err := db.QueryRow(query).Scan(&u.ID, &u.Name); err != nil {
+            http.Error(w, "not found", http.StatusNotFound)
+            return
+        }
+        json.NewEncoder(w).Encode(u)
+    }
+  fixed: |
+    func getUser(w http.ResponseWriter, r *http.Request) {
+        email := r.URL.Query().Get("email")
+        var u User
+        err := db.QueryRow("SELECT id, name FROM users WHERE email = $1", email).Scan(&u.ID, &u.Name)
+        if err != nil {
+            http.Error(w, "not found", http.StatusNotFound)
+            return
+        }
+        json.NewEncoder(w).Encode(u)
+    }
+  explanation: >-
+    fmt.Sprintf places the raw parameter inside the SQL literal, so quotes in it inject SQL.
+  exploit: >-
+    /user?email=x' UNION SELECT id, password_hash FROM users WHERE '1'='1
+  fix: >-
+    Use placeholders ($1 / ?) with arguments to Query / QueryRow / Exec.
+
+- id: go-gorm-where-concat
+  language: go
+  framework: gin
+  cwe: CWE-89
+  severity: critical
+  title: GORM Where with a concatenated string condition
+  vulnerable: |
+    func searchProducts(c *gin.Context) {
+        var products []Product
+        name := c.Query("name")
+        db.Where("name LIKE '%" + name + "%'").Find(&products) // VULN
+        c.JSON(http.StatusOK, products)
+    }
+  fixed: |
+    func searchProducts(c *gin.Context) {
+        var products []Product
+        name := c.Query("name")
+        db.Where("name LIKE ?", "%"+name+"%").Find(&products)
+        c.JSON(http.StatusOK, products)
+    }
+  explanation: >-
+    GORM treats a plain string condition as raw SQL; only the ? arguments are parameterized.
+  exploit: >-
+    /products?name=%' OR 1=1 --
+  fix: >-
+    Pass user values as ? arguments (or use struct / map conditions).
+
+- id: go-exec-sh-c
+  language: go
+  framework: net/http
+  cwe: CWE-78
+  severity: critical
+  title: exec.Command("sh", "-c") with a form value
+  vulnerable: |
+    func lookup(w http.ResponseWriter, r *http.Request) {
+        host := r.FormValue("host")
+        out, err := exec.Command("sh", "-c", "nslookup "+host).CombinedOutput() // VULN
+        if err != nil {
+            http.Error(w, "lookup failed", http.StatusInternalServerError)
+            return
+        }
+        w.Write(out)
+    }
+  fixed: |
+    var hostRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$`)
+
+    func lookup(w http.ResponseWriter, r *http.Request) {
+        host := r.FormValue("host")
+        if !hostRe.MatchString(host) {
+            http.Error(w, "invalid host", http.StatusBadRequest)
+            return
+        }
+        out, err := exec.Command("nslookup", host).CombinedOutput()
+        if err != nil {
+            http.Error(w, "lookup failed", http.StatusInternalServerError)
+            return
+        }
+        w.Write(out)
+    }
+  explanation: >-
+    Running through sh -c means ; | $( ) in host execute additional commands.
+  exploit: >-
+    host=example.com;id
+  fix: >-
+    Call the binary directly with separate arguments and validate the input.
+
+- id: go-filepath-join-traversal
+  language: go
+  framework: net/http
+  cwe: CWE-22
+  severity: high
+  title: filepath.Join with a query parameter (Join does not sandbox)
+  vulnerable: |
+    func serveDoc(w http.ResponseWriter, r *http.Request) {
+        name := r.URL.Query().Get("name")
+        data, err := os.ReadFile(filepath.Join("/srv/docs", name)) // VULN
+        if err != nil {
+            http.NotFound(w, r)
+            return
+        }
+        w.Write(data)
+    }
+  fixed: |
+    func serveDoc(w http.ResponseWriter, r *http.Request) {
+        name := r.URL.Query().Get("name")
+        if !filepath.IsLocal(name) {
+            http.Error(w, "invalid name", http.StatusBadRequest)
+            return
+        }
+        data, err := os.ReadFile(filepath.Join("/srv/docs", name))
+        if err != nil {
+            http.NotFound(w, r)
+            return
+        }
+        w.Write(data)
+    }
+  explanation: >-
+    filepath.Join cleans the path but happily resolves ../ outside the base directory.
+  exploit: >-
+    /docs?name=../../etc/passwd
+  fix: >-
+    Reject non-local names with filepath.IsLocal (Go 1.20+) or use os.Root (Go 1.24+).
+
+- id: go-zip-slip
+  language: go
+  framework: ""
+  cwe: CWE-22
+  severity: high
+  title: Zip entries extracted with filepath.Join(dest, f.Name)
+  vulnerable: |
+    func extract(zipPath, dest string) error {
+        r, err := zip.OpenReader(zipPath)
+        if err != nil {
+            return err
+        }
+        defer r.Close()
+        for _, f := range r.File {
+            target := filepath.Join(dest, f.Name) // VULN
+            if err := writeEntry(f, target); err != nil {
+                return err
+            }
+        }
+        return nil
+    }
+  fixed: |
+    func extract(zipPath, dest string) error {
+        r, err := zip.OpenReader(zipPath)
+        if err != nil {
+            return err
+        }
+        defer r.Close()
+        for _, f := range r.File {
+            if !filepath.IsLocal(f.Name) {
+                return fmt.Errorf("illegal file path in archive: %q", f.Name)
+            }
+            if err := writeEntry(f, filepath.Join(dest, f.Name)); err != nil {
+                return err
+            }
+        }
+        return nil
+    }
+  explanation: >-
+    Entry names such as ../../etc/cron.d/x make extraction write outside the destination (Zip Slip).
+  exploit: >-
+    Upload an archive containing an entry named ../../../../root/.ssh/authorized_keys
+  fix: >-
+    Validate each entry name with filepath.IsLocal before writing.
+
+- id: go-http-get-ssrf
+  language: go
+  framework: net/http
+  cwe: CWE-918
+  severity: high
+  title: Feed fetcher requests any URL from the query string
+  vulnerable: |
+    func fetchFeed(w http.ResponseWriter, r *http.Request) {
+        feedURL := r.URL.Query().Get("url")
+        resp, err := http.Get(feedURL) // VULN
+        if err != nil {
+            http.Error(w, "fetch failed", http.StatusBadGateway)
+            return
+        }
+        defer resp.Body.Close()
+        io.Copy(w, resp.Body)
+    }
+  fixed: |
+    var allowedFeeds = map[string]bool{"blog.example.com": true, "news.example.org": true}
+    var noRedirect = &http.Client{Timeout: 5 * time.Second,
+        CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+    func fetchFeed(w http.ResponseWriter, r *http.Request) {
+        u, err := url.Parse(r.URL.Query().Get("url"))
+        if err != nil || u.Scheme != "https" || !allowedFeeds[u.Hostname()] {
+            http.Error(w, "feed not allowed", http.StatusBadRequest)
+            return
+        }
+        resp, err := noRedirect.Get(u.String())
+        if err != nil {
+            http.Error(w, "fetch failed", http.StatusBadGateway)
+            return
+        }
+        defer resp.Body.Close()
+        io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+    }
+  explanation: >-
+    The server proxies arbitrary URLs, including internal-only services and cloud metadata endpoints.
+  exploit: >-
+    /feed?url=http://169.254.169.254/latest/meta-data/iam/security-credentials/
+  fix: >-
+    Parse and allow-list scheme and host, disable redirects and limit the response size.
+
+- id: go-template-html-xss
+  language: go
+  framework: html/template
+  cwe: CWE-79
+  severity: medium
+  title: User input converted to template.HTML
+  vulnerable: |
+    var page = template.Must(template.New("p").Parse(`<div class="bio">{{.Bio}}</div>`))
+
+    func profile(w http.ResponseWriter, r *http.Request) {
+        bio := r.FormValue("bio")
+        page.Execute(w, map[string]any{"Bio": template.HTML(bio)}) // VULN
+    }
+  fixed: |
+    var page = template.Must(template.New("p").Parse(`<div class="bio">{{.Bio}}</div>`))
+
+    func profile(w http.ResponseWriter, r *http.Request) {
+        bio := r.FormValue("bio")
+        page.Execute(w, map[string]any{"Bio": bio})
+    }
+  explanation: >-
+    template.HTML marks the string as trusted, which turns off html/template's contextual escaping.
+  exploit: >-
+    bio=<img src=x onerror=alert(document.cookie)>
+  fix: >-
+    Pass plain strings to html/template; sanitize with bluemonday only if HTML is really required.
+
+- id: go-insecure-skip-verify
+  language: go
+  framework: ""
+  cwe: CWE-295
+  severity: high
+  title: HTTP client with InsecureSkipVerify for a payment API
+  vulnerable: |
+    client := &http.Client{
+        Transport: &http.Transport{
+            TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // VULN
+        },
+    }
+    resp, err := client.Post("https://payments.internal/api/charge", "application/json", body)
+  fixed: |
+    pool := x509.NewCertPool()
+    pool.AppendCertsFromPEM(internalCAPEM)
+    client := &http.Client{
+        Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}},
+        Timeout:   10 * time.Second,
+    }
+    resp, err := client.Post("https://payments.internal/api/charge", "application/json", body)
+  explanation: >-
+    Certificate verification is disabled, so anyone on the network path can impersonate the payment
+    service and read or modify charges.
+  exploit: >-
+    ARP-spoof / DNS-spoof payments.internal and present a self-signed certificate.
+  fix: >-
+    Keep verification on and trust the internal CA through RootCAs.
+
+- id: go-jwt-parse-unverified
+  language: go
+  framework: golang-jwt
+  cwe: CWE-347
+  severity: critical
+  title: Subject taken from a JWT parsed without verification
+  vulnerable: |
+    func userFromToken(tokenString string) (string, error) {
+        token, _, err := jwt.NewParser().ParseUnverified(tokenString, jwt.MapClaims{}) // VULN
+        if err != nil {
+            return "", err
+        }
+        return token.Claims.GetSubject()
+    }
+  fixed: |
+    func userFromToken(tokenString string) (string, error) {
+        token, err := jwt.Parse(tokenString, func(t *jwt.Token) (any, error) {
+            return hmacSecret, nil
+        }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
+        if err != nil || !token.Valid {
+            return "", errors.New("invalid token")
+        }
+        return token.Claims.GetSubject()
+    }
+  explanation: >-
+    ParseUnverified skips the signature check, so any client can claim to be any user.
+  exploit: >-
+    Craft a token with {"sub":"admin"} and an arbitrary signature.
+  fix: >-
+    Use jwt.Parse with a key function, WithValidMethods and expiration checks, and require token.Valid.
+
+- id: go-math-rand-session
+  language: go
+  framework: ""
+  cwe: CWE-338
+  severity: high
+  title: Session IDs generated with math/rand
+  vulnerable: |
+    import "math/rand"
+
+    func newSessionID() string {
+        b := make([]byte, 16)
+        for i := range b {
+            b[i] = byte(rand.Intn(256)) // VULN
+        }
+        return hex.EncodeToString(b)
+    }
+  fixed: |
+    import "crypto/rand"
+
+    func newSessionID() string {
+        b := make([]byte, 32)
+        if _, err := rand.Read(b); err != nil {
+            panic(err)
+        }
+        return hex.EncodeToString(b)
+    }
+  explanation: >-
+    math/rand is deterministic and not suitable for secrets; generated session ids can be predicted.
+  exploit: >-
+    Recover the generator state from issued ids and compute other users' session ids.
+  fix: >-
+    Use crypto/rand (or rand.Text in Go 1.24+).
+
+- id: go-redirect-next
+  language: go
+  framework: net/http
+  cwe: CWE-601
+  severity: medium
+  title: http.Redirect to the next query parameter
+  vulnerable: |
+    func loginDone(w http.ResponseWriter, r *http.Request) {
+        next := r.URL.Query().Get("next")
+        http.Redirect(w, r, next, http.StatusFound) // VULN
+    }
+  fixed: |
+    func loginDone(w http.ResponseWriter, r *http.Request) {
+        next := r.URL.Query().Get("next")
+        u, err := url.Parse(next)
+        if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(next, "/") ||
+            strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
+            next = "/"
+        }
+        http.Redirect(w, r, next, http.StatusFound)
+    }
+  explanation: >-
+    Absolute URLs are accepted, so login links can forward users to attacker-controlled pages.
+  exploit: >-
+    /login/done?next=https://evil.tld
+  fix: >-
+    Allow only local paths (no scheme / host, no // or backslash).
+
+- id: go-readall-unbounded
+  language: go
+  framework: net/http
+  cwe: CWE-770
+  severity: medium
+  title: Request body read without a size limit
+  vulnerable: |
+    func upload(w http.ResponseWriter, r *http.Request) {
+        data, err := io.ReadAll(r.Body) // VULN
+        if err != nil {
+            http.Error(w, "bad request", http.StatusBadRequest)
+            return
+        }
+        store(data)
+    }
+  fixed: |
+    func upload(w http.ResponseWriter, r *http.Request) {
+        r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+        data, err := io.ReadAll(r.Body)
+        if err != nil {
+            http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+            return
+        }
+        store(data)
+    }
+  explanation: >-
+    A client can stream gigabytes into memory and crash the service (denial of service).
+  exploit: >-
+    curl --data-binary @/dev/zero https://api.example.com/upload
+  fix: >-
+    Wrap the body with http.MaxBytesReader before reading.
+
+- id: go-coupon-race
+  language: go
+  framework: net/http
+  cwe: CWE-362
+  severity: high
+  title: Coupon checked and marked used in separate statements
+  vulnerable: |
+    func redeem(w http.ResponseWriter, r *http.Request) {
+        code := r.FormValue("code")
+        var used bool
+        if err := db.QueryRow("SELECT used FROM coupons WHERE code = $1", code).Scan(&used); err != nil || used {
+            http.Error(w, "invalid coupon", http.StatusBadRequest)
+            return
+        }
+        creditAccount(userID(r), 50)
+        db.Exec("UPDATE coupons SET used = true WHERE code = $1", code) // VULN
+    }
+  fixed: |
+    func redeem(w http.ResponseWriter, r *http.Request) {
+        code := r.FormValue("code")
+        res, err := db.Exec("UPDATE coupons SET used = true WHERE code = $1 AND used = false", code)
+        if err != nil {
+            http.Error(w, "error", http.StatusInternalServerError)
+            return
+        }
+        if n, _ := res.RowsAffected(); n != 1 {
+            http.Error(w, "invalid coupon", http.StatusBadRequest)
+            return
+        }
+        creditAccount(userID(r), 50)
+    }
+  explanation: >-
+    Parallel requests all read used=false before any of them writes, so one coupon is redeemed many times.
+  exploit: >-
+    Fire 50 concurrent POST /redeem requests with the same code.
+  fix: >-
+    Claim the coupon with one atomic conditional UPDATE and check RowsAffected before crediting.
+
+- id: go-hardcoded-jwt-secret
+  language: go
+  framework: golang-jwt
+  cwe: CWE-798
+  severity: high
+  title: JWT signing key hard-coded in the binary
+  vulnerable: |
+    var jwtSecret = []byte("s3cr3t-signing-key-do-not-share") // VULN
+
+    func sign(claims jwt.MapClaims) (string, error) {
+        return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(jwtSecret)
+    }
+  fixed: |
+    var jwtSecret = mustSecret("JWT_SECRET")
+
+    func mustSecret(name string) []byte {
+        v := os.Getenv(name)
+        if len(v) < 32 {
+            log.Fatalf("%s must be set to at least 32 characters", name)
+        }
+        return []byte(v)
+    }
+  explanation: >-
+    Anyone with the source or the binary (strings) can sign valid tokens for any user.
+  exploit: >-
+    strings server | grep -i secret, then sign {"sub":"admin"} with the recovered key.
+  fix: >-
+    Load keys from the environment / a secret manager and rotate the exposed key.

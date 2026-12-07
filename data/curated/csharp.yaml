@@ -1,0 +1,414 @@
+# Curated vulnerable / fixed pairs - C# (ASP.NET Core, ADO.NET, EF Core).
+# `// VULN` marks the vulnerable line(s); markers are stripped before the code is used anywhere.
+
+- id: cs-sqlcommand-interpolation
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-89
+  severity: critical
+  title: SqlCommand built with an interpolated string
+  vulnerable: |
+    [HttpGet("search")]
+    public IActionResult Search(string name)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        var cmd = new SqlCommand($"SELECT Id, Name FROM Customers WHERE Name LIKE '%{name}%'", conn); // VULN
+        conn.Open();
+        using var reader = cmd.ExecuteReader();
+        return Ok(ReadCustomers(reader));
+    }
+  fixed: |
+    [HttpGet("search")]
+    public IActionResult Search(string name)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        var cmd = new SqlCommand("SELECT Id, Name FROM Customers WHERE Name LIKE @name", conn);
+        cmd.Parameters.Add("@name", SqlDbType.NVarChar, 100).Value = $"%{name}%";
+        conn.Open();
+        using var reader = cmd.ExecuteReader();
+        return Ok(ReadCustomers(reader));
+    }
+  explanation: >-
+    String interpolation inserts the raw value into the SQL text, so a quote ends the literal and the
+    attacker controls the rest of the query.
+  exploit: >-
+    /search?name=%' UNION SELECT Id, PasswordHash FROM Users--
+  fix: >-
+    Use SqlParameter placeholders (@name) for every value.
+
+- id: cs-efcore-fromsqlraw
+  language: csharp
+  framework: efcore
+  cwe: CWE-89
+  severity: critical
+  title: EF Core FromSqlRaw with string interpolation
+  vulnerable: |
+    public Task<List<Order>> GetOrders(string status) =>
+        _db.Orders.FromSqlRaw($"SELECT * FROM Orders WHERE Status = '{status}'").ToListAsync(); // VULN
+  fixed: |
+    public Task<List<Order>> GetOrders(string status) =>
+        _db.Orders.FromSqlInterpolated($"SELECT * FROM Orders WHERE Status = {status}").ToListAsync();
+  explanation: >-
+    FromSqlRaw does not parameterize C# interpolation holes; the string is already built when EF sees
+    it. FromSqlInterpolated (or FromSql) turns holes into DbParameters.
+  exploit: >-
+    status=x' OR 1=1--
+  fix: >-
+    Use FromSqlInterpolated / FromSql, or LINQ (Where(o => o.Status == status)).
+
+- id: cs-process-start-cmd
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-78
+  severity: critical
+  title: cmd.exe invoked with a concatenated host name
+  vulnerable: |
+    [HttpPost("ping")]
+    public IActionResult Ping([FromForm] string host)
+    {
+        var psi = new ProcessStartInfo("cmd.exe", "/c ping -n 2 " + host) // VULN
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false
+        };
+        using var proc = Process.Start(psi);
+        return Content(proc!.StandardOutput.ReadToEnd());
+    }
+  fixed: |
+    [HttpPost("ping")]
+    public IActionResult Ping([FromForm] string host)
+    {
+        if (!IPAddress.TryParse(host, out var ip)) return BadRequest();
+        var psi = new ProcessStartInfo("ping") { RedirectStandardOutput = true, UseShellExecute = false };
+        psi.ArgumentList.Add("-n");
+        psi.ArgumentList.Add("2");
+        psi.ArgumentList.Add(ip.ToString());
+        using var proc = Process.Start(psi);
+        return Content(proc!.StandardOutput.ReadToEnd());
+    }
+  explanation: >-
+    cmd.exe interprets & | and other separators, so the host field runs additional commands.
+  exploit: >-
+    host=127.0.0.1 & whoami
+  fix: >-
+    Validate the value (IPAddress.TryParse), avoid cmd.exe and pass arguments through ArgumentList.
+
+- id: cs-binaryformatter-upload
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-502
+  severity: critical
+  title: BinaryFormatter deserializes an uploaded file
+  vulnerable: |
+    [HttpPost("import")]
+    public IActionResult Import(IFormFile file)
+    {
+        var formatter = new BinaryFormatter();
+        var settings = (UserSettings)formatter.Deserialize(file.OpenReadStream()); // VULN
+        _settingsService.Save(settings);
+        return Ok();
+    }
+  fixed: |
+    [HttpPost("import")]
+    public async Task<IActionResult> Import(IFormFile file)
+    {
+        var settings = await JsonSerializer.DeserializeAsync<UserSettings>(file.OpenReadStream());
+        if (settings is null) return BadRequest();
+        _settingsService.Save(settings);
+        return Ok();
+    }
+  explanation: >-
+    BinaryFormatter instantiates arbitrary types from the stream; ysoserial.net gadgets give remote code
+    execution. Microsoft marks it as dangerous and removed it in .NET 9.
+  exploit: >-
+    ysoserial.exe -f BinaryFormatter -g TypeConfuseDelegate -c "calc" -o raw > payload.bin
+  fix: >-
+    Deserialize into a concrete type with System.Text.Json (no polymorphic type names).
+
+- id: cs-jsonnet-typenamehandling
+  language: csharp
+  framework: ""
+  cwe: CWE-502
+  severity: critical
+  title: Json.NET with TypeNameHandling.All on queue messages
+  vulnerable: |
+    public QueueMessage? Parse(string body)
+    {
+        var settings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All }; // VULN
+        return JsonConvert.DeserializeObject<QueueMessage>(body, settings);
+    }
+  fixed: |
+    public QueueMessage? Parse(string body)
+    {
+        var settings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.None };
+        return JsonConvert.DeserializeObject<QueueMessage>(body, settings);
+    }
+  explanation: >-
+    TypeNameHandling lets the $type property choose the .NET type to instantiate, enabling gadget
+    chains such as ObjectDataProvider for code execution.
+  exploit: >-
+    {"$type":"System.Windows.Data.ObjectDataProvider, PresentationFramework", "MethodName":"Start", ...}
+  fix: >-
+    Keep TypeNameHandling.None or restrict types with a strict ISerializationBinder.
+
+- id: cs-path-combine-traversal
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-22
+  severity: high
+  title: Path.Combine with a user file name passed to PhysicalFile
+  vulnerable: |
+    [HttpGet("download")]
+    public IActionResult Download(string fileName)
+    {
+        var path = Path.Combine(_env.ContentRootPath, "Reports", fileName); // VULN
+        return PhysicalFile(path, "application/pdf");
+    }
+  fixed: |
+    [HttpGet("download")]
+    public IActionResult Download(string fileName)
+    {
+        var root = Path.GetFullPath(Path.Combine(_env.ContentRootPath, "Reports"));
+        var path = Path.GetFullPath(Path.Combine(root, Path.GetFileName(fileName)));
+        if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !System.IO.File.Exists(path))
+            return NotFound();
+        return PhysicalFile(path, "application/pdf");
+    }
+  explanation: >-
+    Path.Combine keeps ..\ segments and returns the second argument unchanged if it is absolute, so any
+    file can be read.
+  exploit: >-
+    /download?fileName=..\..\appsettings.json   or   /download?fileName=C:\Windows\win.ini
+  fix: >-
+    Take Path.GetFileName, resolve with GetFullPath and verify the result is inside the root folder.
+
+- id: cs-httpclient-ssrf
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-918
+  severity: high
+  title: Avatar import downloads from any URL
+  vulnerable: |
+    [HttpGet("avatar")]
+    public async Task<IActionResult> FetchAvatar(string url)
+    {
+        var bytes = await _httpClient.GetByteArrayAsync(url); // VULN
+        return File(bytes, "image/png");
+    }
+  fixed: |
+    private static readonly HashSet<string> AllowedHosts = new() { "avatars.example-cdn.com" };
+
+    [HttpGet("avatar")]
+    public async Task<IActionResult> FetchAvatar(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
+            || !AllowedHosts.Contains(uri.Host))
+            return BadRequest();
+        var bytes = await _httpClient.GetByteArrayAsync(uri);
+        return File(bytes, "image/png");
+    }
+  explanation: >-
+    The backend fetches attacker-chosen URLs, reaching internal endpoints such as cloud metadata or the
+    Kubernetes API.
+  exploit: >-
+    /avatar?url=http://169.254.169.254/metadata/instance?api-version=2021-02-01
+  fix: >-
+    Allow-list scheme and hosts (and disable automatic redirects on the HttpClient handler).
+
+- id: cs-content-html-xss
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-79
+  severity: medium
+  title: Query value returned as text/html without encoding
+  vulnerable: |
+    [HttpGet("hello")]
+    public IActionResult Hello(string name)
+    {
+        return Content($"<h1>Hello {name}</h1>", "text/html"); // VULN
+    }
+  fixed: |
+    [HttpGet("hello")]
+    public IActionResult Hello(string name)
+    {
+        return Content($"<h1>Hello {HtmlEncoder.Default.Encode(name ?? "")}</h1>", "text/html");
+    }
+  explanation: >-
+    Razor encodes output automatically, but Content(...) with text/html bypasses it, so script in name runs.
+  exploit: >-
+    /hello?name=<script>alert(1)</script>
+  fix: >-
+    Encode with HtmlEncoder (or render a Razor view, never Html.Raw on user data).
+
+- id: cs-login-open-redirect
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-601
+  severity: medium
+  title: Redirect(returnUrl) after login without a local-URL check
+  vulnerable: |
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginModel model, string returnUrl)
+    {
+        if (!await _auth.SignInAsync(model.Email, model.Password))
+            return Unauthorized();
+        return Redirect(returnUrl); // VULN
+    }
+  fixed: |
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginModel model, string returnUrl)
+    {
+        if (!await _auth.SignInAsync(model.Email, model.Password))
+            return Unauthorized();
+        return Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl) : RedirectToAction("Index", "Home");
+    }
+  explanation: >-
+    Redirect accepts absolute URLs, so a crafted login link forwards authenticated users to a phishing site.
+  exploit: >-
+    /login?returnUrl=https://evil.tld/account
+  fix: >-
+    Use Url.IsLocalUrl + LocalRedirect.
+
+- id: cs-md5-password
+  language: csharp
+  framework: ""
+  cwe: CWE-916
+  severity: high
+  title: Password hashed with unsalted MD5
+  vulnerable: |
+    public static string HashPassword(string password)
+    {
+        using var md5 = MD5.Create(); // VULN
+        return Convert.ToHexString(md5.ComputeHash(Encoding.UTF8.GetBytes(password)));
+    }
+  fixed: |
+    private static readonly PasswordHasher<object> Hasher = new();
+
+    public static string HashPassword(string password) => Hasher.HashPassword(null!, password);
+  explanation: >-
+    MD5 is fast and unsalted, which makes offline cracking of leaked password hashes trivial.
+  exploit: >-
+    hashcat -m 0 hashes.txt wordlist.txt
+  fix: >-
+    Use ASP.NET Core Identity PasswordHasher (PBKDF2) or Argon2 / bcrypt.
+
+- id: cs-xmlreader-xxe
+  language: csharp
+  framework: ""
+  cwe: CWE-611
+  severity: high
+  title: XmlReader with DtdProcessing.Parse and an URL resolver
+  vulnerable: |
+    public XmlDocument Load(Stream input)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = new XmlUrlResolver() }; // VULN
+        var doc = new XmlDocument();
+        doc.Load(XmlReader.Create(input, settings));
+        return doc;
+    }
+  fixed: |
+    public XmlDocument Load(Stream input)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        var doc = new XmlDocument { XmlResolver = null };
+        doc.Load(XmlReader.Create(input, settings));
+        return doc;
+    }
+  explanation: >-
+    Parsing DTDs with a resolver allows external entities that disclose local files or trigger requests
+    to internal systems.
+  exploit: >-
+    <!DOCTYPE a [<!ENTITY x SYSTEM "file:///c:/windows/win.ini">]><a>&x;</a>
+  fix: >-
+    Use DtdProcessing.Prohibit and XmlResolver = null.
+
+- id: cs-order-idor
+  language: csharp
+  framework: aspnetcore
+  cwe: CWE-639
+  severity: high
+  title: Order fetched by id for any authenticated user
+  vulnerable: |
+    [Authorize]
+    [HttpGet("orders/{id:int}")]
+    public async Task<IActionResult> GetOrder(int id)
+    {
+        var order = await _db.Orders.FindAsync(id); // VULN
+        return order is null ? NotFound() : Ok(order);
+    }
+  fixed: |
+    [Authorize]
+    [HttpGet("orders/{id:int}")]
+    public async Task<IActionResult> GetOrder(int id)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var order = await _db.Orders.SingleOrDefaultAsync(o => o.Id == id && o.UserId == userId);
+        return order is null ? NotFound() : Ok(order);
+    }
+  explanation: >-
+    [Authorize] only checks that the caller is logged in; nothing ties the order to the caller.
+  exploit: >-
+    GET /orders/1 ... /orders/5000 with any user's cookie
+  fix: >-
+    Filter by the current user id (or use resource-based authorization handlers).
+
+- id: cs-overposting-entity
+  language: csharp
+  framework: efcore
+  cwe: CWE-915
+  severity: high
+  title: Entity bound directly from the request body (over-posting)
+  vulnerable: |
+    [Authorize]
+    [HttpPut("profile")]
+    public async Task<IActionResult> UpdateProfile([FromBody] ApplicationUser input)
+    {
+        input.Id = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        _db.Users.Update(input); // VULN
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+  fixed: |
+    public record ProfileDto(string DisplayName, string? Bio);
+
+    [Authorize]
+    [HttpPut("profile")]
+    public async Task<IActionResult> UpdateProfile([FromBody] ProfileDto input)
+    {
+        var user = await _db.Users.FindAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
+        if (user is null) return NotFound();
+        user.DisplayName = input.DisplayName;
+        user.Bio = input.Bio;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+  explanation: >-
+    All entity properties are bound and saved, so the client can set IsAdmin, EmailConfirmed or the
+    password hash.
+  exploit: >-
+    PUT /profile {"displayName":"x","isAdmin":true}
+  fix: >-
+    Bind to a DTO with only editable fields and copy them onto the tracked entity.
+
+- id: cs-random-api-key
+  language: csharp
+  framework: ""
+  cwe: CWE-338
+  severity: high
+  title: API keys generated with System.Random
+  vulnerable: |
+    public string CreateApiKey()
+    {
+        var random = new Random(); // VULN
+        var bytes = new byte[32];
+        random.NextBytes(bytes);
+        return Convert.ToBase64String(bytes);
+    }
+  fixed: |
+    public string CreateApiKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+  explanation: >-
+    System.Random is not cryptographically secure; its output can be reproduced from the seed or state.
+  exploit: >-
+    Brute-force the time-based seed range and regenerate keys issued around the same time.
+  fix: >-
+    Use RandomNumberGenerator.GetBytes for keys and tokens.

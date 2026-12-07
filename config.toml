@@ -1,0 +1,43 @@
+# VulnScan configuration. Every value can also be overridden from the CLI where it makes sense.
+
+[ollama]
+host = "http://localhost:11434"
+llm_model = "gemma4:12b-it-qat"        # analysis model (see README: model selection)
+embed_model = "qwen3-embedding:0.6b"   # embedding model used for the RAG index
+embed_num_ctx = 4096                   # embedding context (documents are <= 4000 chars); saves ~3 GB VRAM
+num_ctx = 24576                        # context window (prompt + thinking + answer)
+num_predict = 16000                    # hard cap on generated tokens (thinking included)
+# temperature = 1.0                    # unset = model default; thinking models loop at low temperature
+seed = 42
+think = true                           # use the model's reasoning mode
+timeout_s = 900
+keep_alive = "20m"
+
+[rag]
+db_dir = "vectordb"
+top_k_examples = 4                     # similar vulnerable code examples per chunk
+top_k_knowledge = 4                    # CWE / OWASP knowledge snippets per chunk
+top_k_cves = 3                         # similar real-world CVEs attached to each finding
+max_context_chars = 14000              # budget for retrieved text inside the prompt
+
+[scan]
+max_chunk_lines = 220
+chunk_overlap = 30
+max_file_kb = 400
+min_confidence = 0.3
+report_language = "en"                 # en | tr
+exclude_dirs = [".git", "node_modules", "vendor", "venv", ".venv", "__pycache__", "dist", "build", "target", "bin", "obj", "migrations"]
+
+[data]
+raw_dir = "data/raw"
+processed_dir = "data/processed"
+curated_dir = "data/curated"
+finetune_dir = "data/finetune"
+nvd_per_cwe = 120                      # newest CVEs fetched per CWE from the NVD API
+
+[bench]
+src_dir = "benchmark/src"
+cases_dir = "benchmark/cases"
+labels = "benchmark/labels.json"
+line_tolerance = 4
+reports_dir = "reports"

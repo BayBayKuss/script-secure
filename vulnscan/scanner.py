@@ -1,0 +1,187 @@
+"""Scan orchestration: discover files -> chunk -> hints -> retrieve -> LLM -> de-duplicate."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from rich.console import Console
+from rich.markup import escape
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn
+
+from .analyzer import Analyzer, Finding
+from .chunker import chunk_spans, header_lines, number_lines
+from .config import resolve
+from .cwe_groups import same_family
+from .hints import Hint, find_hints
+from .languages import detect_language
+from .ollama_client import OllamaClient, OllamaError
+from .retriever import RetrievedContext, Retriever
+
+
+@dataclass
+class Job:
+    path: Path
+    rel: str
+    language: str
+    start: int
+    end: int
+    total: int
+    lines: list[str]
+    numbered: str
+    hints: list[Hint]
+    context: RetrievedContext | None = None
+
+
+@dataclass
+class ScanResult:
+    target: str
+    model: str
+    embed_model: str
+    use_rag: bool
+    use_hints: bool
+    started_at: str
+    files: list[str] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    chunks: int = 0
+    seconds: float = 0.0
+    llm_seconds: float = 0.0
+    output_tokens: int = 0
+    truncated_chunks: int = 0
+    errors: list[str] = field(default_factory=list)
+    chunk_stats: list[dict] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        data = {k: v for k, v in self.__dict__.items() if k != "findings"}
+        data["findings"] = [f.to_dict() for f in self.findings]
+        return data
+
+
+def discover_files(target: Path, scan_cfg: dict) -> list[Path]:
+    if target.is_file():
+        return [target] if detect_language(target) else []
+    exclude = set(scan_cfg["exclude_dirs"])
+    max_bytes = scan_cfg["max_file_kb"] * 1024
+    found = []
+    for root, dirs, files in os.walk(target):
+        dirs[:] = sorted(d for d in dirs if d not in exclude and not d.startswith("."))
+        for name in sorted(files):
+            path = Path(root) / name
+            if detect_language(path) is None or name.endswith((".min.js", ".bundle.js")):
+                continue
+            if path.stat().st_size > max_bytes:
+                continue
+            found.append(path)
+    return found
+
+
+def dedupe(findings: list[Finding]) -> list[Finding]:
+    kept: list[Finding] = []
+    for f in sorted(findings, key=lambda x: -x.confidence):
+        if any(k.file == f.file and abs(k.line - f.line) <= 2 and same_family(k.cwe, f.cwe) for k in kept):
+            continue
+        kept.append(f)
+    return sorted(kept, key=lambda x: (x.file, x.line))
+
+
+def _load_cwe_names(cfg: dict) -> dict:
+    path = resolve(cfg["data"]["processed_dir"]) / "cwe_names.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def build_jobs(paths: list[Path], base: Path, scan_cfg: dict) -> tuple[list[str], list[Job]]:
+    """Numbered, overlapping chunks with static hints for every file (shared by `scan` and `context`)."""
+    files, jobs = [], []
+    for path in paths:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        if not any(line.strip() for line in lines):
+            continue
+        rel = path.relative_to(base).as_posix() if path != base else path.name
+        files.append(rel)
+        language = detect_language(path)
+        header = header_lines(lines)
+        for start, end in chunk_spans(lines, scan_cfg["max_chunk_lines"], scan_cfg["chunk_overlap"]):
+            body = [(n, lines[n - 1]) for n in range(start, end + 1)]
+            context_header = [h for h in header if h[0] < start] if start > 1 else []
+            code = "\n".join(lines[start - 1:end])
+            jobs.append(Job(path, rel, language, start, end, len(lines), lines,
+                            number_lines(context_header + body), find_hints(code, language, start)))
+    return files, jobs
+
+
+class Scanner:
+    def __init__(self, cfg: dict, model: str | None = None, use_rag: bool = True, use_hints: bool = True,
+                 out_language: str | None = None, console: Console | None = None):
+        self.cfg = cfg
+        self.console = console or Console()
+        self.model = model or cfg["ollama"]["llm_model"]
+        self.use_rag = use_rag
+        self.use_hints = use_hints
+        self.out_language = out_language or cfg["scan"]["report_language"]
+        self.client = OllamaClient.from_config(cfg)
+        if not self.client.has_model(self.model):
+            raise OllamaError(f"model {self.model} is not installed - run: ollama pull {self.model}")
+        self.retriever: Retriever | None = None
+        if use_rag:
+            self.retriever = Retriever.from_config(cfg)
+            self.retriever.check_ready()
+        self.analyzer = Analyzer(cfg, self.client, self.model, self.out_language, use_hints)
+        self.cwe_names = _load_cwe_names(cfg)
+
+    def scan(self, target: Path, files: list[Path] | None = None) -> ScanResult:
+        """Scan a file or directory; `files` restricts a directory scan to the given paths."""
+        target = target.resolve()
+        base = target if target.is_dir() else target.parent
+        started = time.time()
+        result = ScanResult(target=str(target), model=self.model, embed_model=self.cfg["ollama"]["embed_model"],
+                            use_rag=self.use_rag, use_hints=self.use_hints,
+                            started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        paths = [p.resolve() for p in files] if files is not None else discover_files(target, self.cfg["scan"])
+        result.files, jobs = build_jobs(paths, base, self.cfg["scan"])
+        result.chunks = len(jobs)
+        if not jobs:
+            self.console.print("[yellow]no supported source files found[/]")
+            return result
+
+        columns = (TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn())
+        with Progress(*columns, console=self.console, transient=False) as progress:
+            if self.retriever:                     # phase 1: retrieval (embedding model)
+                task = progress.add_task("retrieving context", total=len(jobs))
+                for job in jobs:
+                    code = "\n".join(job.lines[job.start - 1:job.end])
+                    job.context = self.retriever.for_chunk(job.language, code, job.start, job.hints)
+                    progress.advance(task)
+            task = progress.add_task(f"analyzing with {self.model}", total=len(jobs))
+            raw: list[Finding] = []
+            for job in jobs:                        # phase 2: LLM analysis
+                progress.update(task, description=f"analyzing {escape(job.rel)}:{job.start}-{job.end}")
+                context_text = job.context.render(self.cfg["rag"]["max_context_chars"]) if job.context else ""
+                findings, stats = self.analyzer.analyze(
+                    rel_path=job.rel, language=job.language, numbered=job.numbered, start=job.start, end=job.end,
+                    total=job.total, hints=job.hints, context_text=context_text, lines=job.lines)
+                if "error" in stats:
+                    result.errors.append(f"{job.rel}:{job.start}-{job.end}: {stats['error']}")
+                result.llm_seconds += stats.get("seconds", 0)
+                result.output_tokens += stats.get("output_tokens", 0)
+                result.truncated_chunks += int(bool(stats.get("truncated")))
+                result.chunk_stats.append({"file": job.rel, "start": job.start, "end": job.end,
+                                           "hints": len(job.hints),
+                                           "retrieved": job.context.summary() if job.context else None, **stats})
+                raw.extend(findings)
+                progress.advance(task)
+
+        result.findings = dedupe(raw)
+        for f in result.findings:
+            f.cwe_name = self.cwe_names.get(f.cwe, "")
+        if self.retriever and self.cfg["rag"]["top_k_cves"] > 0 and result.findings:
+            similar = self.retriever.similar_cves([(f.cwe, f"{f.title}. {f.explanation}") for f in result.findings],
+                                                  self.cfg["rag"]["top_k_cves"])
+            for f, cves in zip(result.findings, similar):
+                f.similar_cves = cves
+        result.seconds = round(time.time() - started, 1)
+        result.llm_seconds = round(result.llm_seconds, 1)
+        return result

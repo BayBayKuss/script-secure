@@ -1,0 +1,196 @@
+"""Benchmark: labelled vulnerable / safe backend files -> precision, recall and F1 per model and mode."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+from rich.console import Console
+from rich.markup import escape
+from rich.table import Table
+
+from .config import resolve
+from .cwe_groups import same_family
+from .languages import detect_language
+from .markers import strip_markers
+from .scanner import Scanner
+
+
+def build_cases(cfg: dict) -> dict[str, list[dict]]:
+    """Strip VULN markers from benchmark/src into benchmark/cases and write the ground-truth labels.
+
+    Markers with the same CWE at most 8 lines apart describe ONE vulnerability spanning several lines
+    (e.g. the check and the use of a race condition).
+    """
+    bench = cfg["bench"]
+    src, cases = resolve(bench["src_dir"]), resolve(bench["cases_dir"])
+    if cases.exists():
+        shutil.rmtree(cases)
+    labels: dict[str, list[dict]] = {}
+    for path in sorted(src.rglob("*")):
+        if not path.is_file() or detect_language(path) is None:
+            continue
+        rel = path.relative_to(src).as_posix()
+        clean, marks = strip_markers(path.read_text(encoding="utf-8"))
+        target = cases / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(clean, encoding="utf-8")
+        file_labels: list[dict] = []
+        for line, cwes in marks:
+            for cwe in cwes:
+                previous = next((lab for lab in reversed(file_labels) if lab["cwe"] == cwe), None)
+                if previous and line - previous["lines"][-1] <= 8:
+                    previous["lines"].append(line)
+                else:
+                    file_labels.append({"cwe": cwe, "lines": [line]})
+        labels[rel] = file_labels
+    resolve(bench["labels"]).write_text(json.dumps(labels, indent=1), encoding="utf-8")
+    return labels
+
+
+def _near(pred: dict, lines: list[int], tolerance: int) -> bool:
+    return any(abs(pred["line"] - line) <= tolerance or pred["line"] <= line <= pred["end_line"] for line in lines)
+
+
+def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -> dict:
+    by_file: dict[str, list[dict]] = defaultdict(list)
+    for f in findings:
+        by_file[f["file"]].append(f)
+    tp = fp = fn = dup = located = 0
+    per_lang: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0})
+    per_cwe: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fn": 0})
+    files: dict[str, dict] = {}
+    for rel, truth in labels.items():
+        lang = rel.split("/")[0]
+        preds = sorted(by_file.get(rel, []), key=lambda f: -f["confidence"])
+        matched = [False] * len(truth)
+        detail: dict[str, list] = {"tp": [], "fp": [], "fn": [], "dup": []}
+        for pred in preds:
+            status = "fp"
+            for i, gt in enumerate(truth):
+                if _near(pred, gt["lines"], tolerance) and same_family(pred["cwe"], gt["cwe"]):
+                    if not matched[i]:
+                        matched[i] = True
+                        status = "tp"
+                        break
+                    status = "dup"
+            brief = {"cwe": pred["cwe"], "line": pred["line"], "title": pred["title"], "confidence": pred["confidence"]}
+            detail[status].append(brief)
+            if status == "tp":
+                tp += 1
+                per_lang[lang]["tp"] += 1
+            elif status == "fp":
+                fp += 1
+                per_lang[lang]["fp"] += 1
+            else:
+                dup += 1
+        for i, gt in enumerate(truth):
+            per_cwe[gt["cwe"]]["tp" if matched[i] else "fn"] += 1
+            located += any(_near(p, gt["lines"], tolerance) for p in preds)
+            if not matched[i]:
+                fn += 1
+                per_lang[lang]["fn"] += 1
+                detail["fn"].append(gt)
+        files[rel] = detail
+    precision, recall, f1 = prf(tp, fp, fn)
+    safe = [rel for rel, truth in labels.items() if not truth]
+    return {
+        "tp": tp, "fp": fp, "fn": fn, "duplicates": dup,
+        "precision": round(precision, 3), "recall": round(recall, 3), "f1": round(f1, 3),
+        "location_recall": round(located / (tp + fn), 3) if tp + fn else 0.0,
+        "safe_files": len(safe), "safe_file_fp": sum(len(files[r]["fp"]) for r in safe),
+        "per_language": dict(per_lang), "per_cwe": dict(per_cwe), "files": files,
+    }
+
+
+def prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
+    """Precision, recall and F1. Displays recompute them from the counts: formatting the stored, already
+    rounded values again double-rounds (an F1 of 0.8046 is stored as 0.805 and would print as 0.81)."""
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return precision, recall, f1
+
+
+def _mode(use_rag: bool, use_hints: bool) -> str:
+    return {(True, True): "rag+hints", (True, False): "rag", (False, True): "hints", (False, False): "llm-only"}[
+        (use_rag, use_hints)]
+
+
+def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use_hints: bool = True,
+                  only: str | None = None, console: Console | None = None) -> dict:
+    console = console or Console()
+    labels = build_cases(cfg)
+    if only:
+        labels = {rel: truth for rel, truth in labels.items() if only in rel}
+    if not labels:
+        raise RuntimeError("no benchmark files selected")
+    cases = resolve(cfg["bench"]["cases_dir"])
+    scanner = Scanner(cfg, model=model, use_rag=use_rag, use_hints=use_hints, out_language="en", console=console)
+    mode = _mode(use_rag, use_hints)
+    console.print(f"[bold]benchmark[/] {len(labels)} files, {sum(len(v) for v in labels.values())} labelled "
+                  f"vulnerabilities | model {escape(scanner.model)} | mode {mode}")
+    result = scanner.scan(cases, files=[cases / rel for rel in labels])
+    metrics = score([f.to_dict() for f in result.findings], labels, cfg["bench"]["line_tolerance"])
+    report = {
+        "model": scanner.model, "embed_model": result.embed_model, "mode": mode,
+        "created": datetime.now().isoformat(timespec="seconds"), "files": len(labels),
+        "seconds": result.seconds, "llm_seconds": result.llm_seconds, "output_tokens": result.output_tokens,
+        "chunks": result.chunks, "truncated_chunks": result.truncated_chunks, "errors": result.errors,
+        "metrics": metrics, "findings": [f.to_dict() for f in result.findings], "chunk_stats": result.chunk_stats,
+    }
+    out_dir = resolve(cfg["bench"]["reports_dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    slug = re.sub(r"[^A-Za-z0-9.-]+", "-", scanner.model)
+    path = out_dir / f"bench_{slug}_{mode.replace('+', '-')}_{datetime.now():%Y%m%d-%H%M%S}.json"
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print_metrics(report, console)
+    console.print(f"saved: {escape(str(path))}")
+    return report
+
+
+def print_metrics(report: dict, console: Console) -> None:
+    m = report["metrics"]
+    precision, recall, f1 = prf(m["tp"], m["fp"], m["fn"])
+    console.print(
+        f"\n[bold]{escape(report['model'])} ({report['mode']})[/]  precision [bold]{precision:.2f}[/]  "
+        f"recall [bold]{recall:.2f}[/]  F1 [bold]{f1:.2f}[/]  | TP {m['tp']} FP {m['fp']} FN {m['fn']} "
+        f"dup {m['duplicates']} | location recall {m['location_recall']:.2f} | FP on safe files {m['safe_file_fp']} "
+        f"| {report['seconds']}s")
+    table = Table(title="per language")
+    for col in ("language", "TP", "FP", "FN", "recall"):
+        table.add_column(col)
+    for lang, c in sorted(m["per_language"].items()):
+        rec = c["tp"] / (c["tp"] + c["fn"]) if c["tp"] + c["fn"] else 0.0
+        table.add_row(lang, str(c["tp"]), str(c["fp"]), str(c["fn"]), f"{rec:.2f}")
+    console.print(table)
+    missed = [(rel, gt) for rel, d in m["files"].items() for gt in d["fn"]]
+    if missed:
+        console.print("[yellow]missed:[/] " + ", ".join(escape(f"{rel}:{gt['lines'][0]} {gt['cwe']}") for rel, gt in missed))
+    false_pos = [(rel, p) for rel, d in m["files"].items() for p in d["fp"]]
+    if false_pos:
+        console.print("[red]false positives:[/] " + ", ".join(escape(f"{rel}:{p['line']} {p['cwe']}") for rel, p in false_pos))
+
+
+def compare(files: list[Path], console: Console) -> None:
+    rows = []
+    for path in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows.append(data)
+    if not rows:
+        console.print("[yellow]no benchmark reports found - run `bench` first[/]")
+        return
+    table = Table(title="benchmark comparison")
+    for col in ("model", "mode", "precision", "recall", "F1", "TP", "FP", "FN", "loc.recall", "safe FP",
+                "s/file", "date"):
+        table.add_column(col)
+    for r in sorted(rows, key=lambda d: -prf(d["metrics"]["tp"], d["metrics"]["fp"], d["metrics"]["fn"])[2]):
+        m = r["metrics"]
+        precision, recall, f1 = prf(m["tp"], m["fp"], m["fn"])
+        table.add_row(escape(r["model"]), r["mode"], f"{precision:.2f}", f"{recall:.2f}", f"{f1:.2f}",
+                      str(m["tp"]), str(m["fp"]), str(m["fn"]), f"{m['location_recall']:.2f}", str(m["safe_file_fp"]),
+                      f"{r['seconds'] / max(r['files'], 1):.0f}", r["created"][:16])
+    console.print(table)

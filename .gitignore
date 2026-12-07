@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+
+# generated / downloaded artefacts (re-create with: download -> build -> ingest)
+data/raw/
+data/processed/
+data/finetune/
+vectordb/
+reports/
+benchmark/cases/
+benchmark/labels.json
