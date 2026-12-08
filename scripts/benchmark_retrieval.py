@@ -57,15 +57,16 @@ def load_queries(cfg: dict, include_safe: bool = False) -> list[dict]:
             rel = record["path"]
             path = source_root / rel
             clean, _ = strip_markers(path.read_text(encoding="utf-8", errors="replace"))
-            safe = record.get("safe_counterexample") or {}
             paired_cwes = vulnerable_cwes_by_group.get(record.get("case_group_id"), [])
-            cwe = safe.get("cwe") or (paired_cwes[0] if len(paired_cwes) == 1 else None)
-            if not cwe:
-                continue
+            safe_records = record.get("safe_counterexamples") or [record.get("safe_counterexample") or {}]
+            cwes = [safe.get("cwe") for safe in safe_records if safe.get("cwe")]
+            if not cwes and len(paired_cwes) == 1:
+                cwes = paired_cwes
             # Safe fixtures are short paired examples; use their complete source so the
             # protected source-to-sink flow is present in the retrieval query.
-            queries.append({"file": rel, "language": family(record["language"]), "cwe": cwe,
-                            "expected_kind": "safe", "lines": [], "text": clean[:3500]})
+            for cwe in cwes:
+                queries.append({"file": rel, "language": family(record["language"]), "cwe": cwe,
+                                "expected_kind": "safe", "lines": [], "text": clean[:3500]})
     return queries
 
 

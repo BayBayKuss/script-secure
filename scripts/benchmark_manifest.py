@@ -49,6 +49,131 @@ INITIAL_PROJECT_FILES = {
     "python/notes_api_safe.py", "python/shop_api.py",
     "ruby/documents_controller.rb", "ruby/folders_controller_safe.rb",
 }
+DEV_REVIEWED_PAIR_METADATA = {
+    "csharp/idor_holdout": {
+        "cwe": "CWE-639", "source_kind": "HTTP route document identifier",
+        "sink_kind": "ORM object lookup returned to caller",
+        "mitigation": "owner identifier included in database lookup",
+        "framework": "ASP.NET Core MVC + Entity Framework style API (inferred)",
+    },
+    "java/path_holdout": {
+        "cwe": "CWE-22", "source_kind": "HTTP query parameter name",
+        "sink_kind": "filesystem path opened and returned as a resource",
+        "mitigation": "normalized path constrained to root and regular-file check",
+        "framework": "Spring MVC (inferred from annotations and ResponseEntity)",
+    },
+    "java/sql_dev": {
+        "cwe": "CWE-89", "source_kind": "HTTP query parameter email",
+        "sink_kind": "SQL query executed by JdbcTemplate",
+        "mitigation": "prepared query placeholder with bound email parameter",
+        "framework": "Spring MVC + Spring JDBC (inferred from annotations/API)",
+    },
+    "javascript/idor_holdout": {
+        "cwe": "CWE-639", "source_kind": "HTTP route document identifier",
+        "sink_kind": "ORM object lookup returned as JSON",
+        "mitigation": "owner identifier included in ORM lookup predicate",
+        "framework": "Express + ORM-style API (inferred; ORM unspecified)",
+    },
+    "javascript/xss_holdout": {
+        "cwe": "CWE-79", "source_kind": "HTTP query parameter bio",
+        "sink_kind": "HTML response rendering",
+        "mitigation": "template renderer auto-escapes interpolated data",
+        "framework": "Express + auto-escaping template renderer (engine unspecified)",
+    },
+    "php/sql_holdout": {
+        "cwe": "CWE-89", "source_kind": "HTTP GET parameter email",
+        "sink_kind": "PDO SQL query execution",
+        "mitigation": "prepared statement with bound email parameter",
+        "framework": "PHP PDO",
+    },
+    "python/idor_dev": {
+        "cwe": "CWE-639", "source_kind": "HTTP route project identifier",
+        "sink_kind": "SQL object lookup returned as JSON",
+        "mitigation": "owner identifier included in parameterized lookup",
+        "framework": "Flask + DB-API style database client",
+    },
+    "python/path_dev": {
+        "cwe": "CWE-22", "source_kind": "HTTP query parameter name",
+        "sink_kind": "filesystem path served by send_file",
+        "mitigation": "resolved path constrained under root and regular-file check",
+        "framework": "Flask (inferred from route decorators and send_file)",
+    },
+}
+INITIAL_PAIR_GROUPS = {
+    "csharp/AccountControllerSafe.cs": "pair:initial/csharp-orders",
+    "csharp/OrdersController.cs": "pair:initial/csharp-orders",
+    "go/handlers_safe.go": "pair:initial/go-service",
+    "go/main.go": "pair:initial/go-service",
+    "java/ReportControllerSafe.java": "pair:initial/java-documents",
+    "java/DocumentController.java": "pair:initial/java-documents",
+    "javascript/server_safe.js": "pair:initial/javascript-server",
+    "javascript/server.js": "pair:initial/javascript-server",
+    "php/profile_safe.php": "pair:initial/php-admin",
+    "php/admin.php": "pair:initial/php-admin",
+    "python/notes_api_safe.py": "pair:initial/python-shop",
+    "python/shop_api.py": "pair:initial/python-shop",
+    "ruby/folders_controller_safe.rb": "pair:initial/ruby-documents",
+    "ruby/documents_controller.rb": "pair:initial/ruby-documents",
+}
+INITIAL_FRAMEWORKS = {
+    "csharp": "ASP.NET Core MVC (inferred from controller/route APIs)",
+    "go": "Go net/http",
+    "java": "Spring MVC (inferred from annotations and repository APIs)",
+    "javascript": "Express",
+    "php": "PHP built-in APIs + PDO",
+    "python": "Flask",
+    "ruby": "Ruby on Rails + ActiveRecord",
+}
+INITIAL_CWE_METADATA = {
+    "CWE-22": ("HTTP path or filename input", "filesystem path read/response", "no canonical root-boundary validation"),
+    "CWE-78": ("HTTP-controlled command argument", "OS command execution", "shell command contains untrusted input"),
+    "CWE-79": ("HTTP-controlled content", "HTML response rendering", "untrusted output is not contextually escaped"),
+    "CWE-89": ("HTTP-controlled SQL value or identifier", "SQL statement construction/execution", "untrusted SQL input is interpolated or concatenated"),
+    "CWE-98": ("HTTP-controlled template/page name", "PHP file include", "include target is not restricted to a fixed allow-list"),
+    "CWE-1321": ("HTTP JSON object keys and values", "recursive assignment to JavaScript object properties", "dangerous prototype keys are not filtered"),
+    "CWE-295": ("TLS client security configuration", "outbound HTTPS connection", "certificate verification is disabled"),
+    "CWE-347": ("HTTP bearer token", "JWT claims trusted for authentication", "token is decoded without signature verification"),
+    "CWE-367": ("HTTP coupon code and database state", "wallet credit after separate coupon check", "check and state update are not atomic"),
+    "CWE-434": ("HTTP uploaded file", "file stored in public upload directory", "file type and size are not safely constrained"),
+    "CWE-502": ("Untrusted serialized request or archive", "unsafe object deserialization", "untrusted data is deserialized into runtime objects"),
+    "CWE-601": ("HTTP return or target URL", "HTTP redirect response", "redirect target is not restricted to local/allowed destinations"),
+    "CWE-602": ("Client-submitted item prices and quantities", "order total persisted as trusted transaction value", "price is trusted from the client instead of recomputed server-side"),
+    "CWE-611": ("Uploaded XML document", "XML parser entity resolution", "external entity and DTD protections are not configured"),
+    "CWE-639": ("HTTP object identifier", "database/ORM object lookup exposed to caller", "lookup is not constrained by authenticated owner"),
+    "CWE-697": ("Submitted password and stored hash", "password equality decision", "loose equality is used for a security-sensitive comparison"),
+    "CWE-915": ("HTTP object attributes", "ORM model update", "mass assignment permits unreviewed attributes"),
+    "CWE-916": ("Submitted password and stored hash", "password hash verification", "fast MD5 hash is used for passwords"),
+    "CWE-918": ("HTTP-controlled URL or host", "server-side outbound HTTP request", "destination is not constrained to an allow-list"),
+}
+INITIAL_SAFE_CWES = {
+    "pair:initial/csharp-orders": ("CWE-89", "CWE-22", "CWE-78", "CWE-502", "CWE-639", "CWE-601"),
+    "pair:initial/go-service": ("CWE-89", "CWE-78", "CWE-22", "CWE-918", "CWE-79", "CWE-367", "CWE-295"),
+    "pair:initial/java-documents": ("CWE-89", "CWE-639", "CWE-22", "CWE-611", "CWE-502", "CWE-601"),
+    "pair:initial/javascript-server": ("CWE-347", "CWE-89", "CWE-79", "CWE-22", "CWE-78", "CWE-1321", "CWE-639"),
+    "pair:initial/php-admin": ("CWE-697", "CWE-916", "CWE-89", "CWE-98", "CWE-502", "CWE-434", "CWE-79", "CWE-78"),
+    "pair:initial/python-shop": ("CWE-89", "CWE-639", "CWE-78", "CWE-502", "CWE-918"),
+    "pair:initial/ruby-documents": ("CWE-89", "CWE-639", "CWE-915", "CWE-22", "CWE-78", "CWE-502", "CWE-601"),
+}
+INITIAL_SAFE_CONTROLS = {
+    "CWE-22": "canonicalized and root-boundary-checked path; safe filename handling",
+    "CWE-78": "validated/allow-listed input and argument-vector command execution without shell composition",
+    "CWE-79": "contextual HTML escaping or auto-escaped template output",
+    "CWE-89": "parameterized SQL; dynamic identifiers restricted to a fixed allow-list",
+    "CWE-98": "fixed allow-list maps accepted page keys to known templates",
+    "CWE-1321": "prototype-related keys rejected and recursive merge restricted to plain objects",
+    "CWE-295": "normal TLS certificate verification with destination restrictions",
+    "CWE-347": "JWT signature verified with a configured secret and explicit algorithm",
+    "CWE-367": "coupon state transition and wallet credit performed atomically in a transaction",
+    "CWE-434": "MIME type and size checked; storage name generated by the server",
+    "CWE-502": "fixed-schema JSON parsing instead of unsafe runtime-object deserialization",
+    "CWE-601": "redirect target constrained to local or fixed allowed destinations",
+    "CWE-611": "DTD/external entity processing disabled and secure parser features enabled",
+    "CWE-639": "authenticated owner predicate included in object lookup or mutation",
+    "CWE-697": "password hash verified with password_verify rather than loose equality",
+    "CWE-915": "only explicitly permitted model attributes are mass-assigned",
+    "CWE-916": "password verified with a deliberately slow password hashing algorithm",
+    "CWE-918": "scheme and destination host restricted to an allow-list; redirects disabled",
+}
 HOLDOUT_CWE_METADATA = {
     "CWE-22": {
         "source_kind": "http_file_name_parameter",
@@ -204,6 +329,77 @@ def reviewed_dev_provenance(rel: str, group_id: str) -> dict | None:
     return None
 
 
+def reviewed_dev_pair_metadata(rel: str, language: str, findings: list[dict], group_id: str) -> dict | None:
+    """Source/sink/control review for the eight commit-traced dev safe/vulnerable pairs."""
+    key = group_id.removeprefix("pair:")
+    details = DEV_REVIEWED_PAIR_METADATA.get(key)
+    if details is None:
+        return None
+    cwe = details["cwe"]
+    if (findings and (len(findings) != 1 or findings[0]["cwe"] != cwe)):
+        raise ValueError(f"dev pair labels disagree with reviewed CWE {cwe}: {rel}")
+    base = {
+        "framework": details["framework"],
+        "source_kind": details["source_kind"],
+        "sink_kind": details["sink_kind"],
+        "mitigation": "none_in_vulnerable_flow" if findings else details["mitigation"],
+        "review_status": "reviewed",
+        "review_note": "Source, sink, expected CWE, paired membership, and vulnerable flow/safe control manually checked against both fixture files.",
+    }
+    if findings:
+        base["vulnerabilities"] = [{**findings[0], "source_kind": details["source_kind"],
+                                   "sink_kind": details["sink_kind"],
+                                   "mitigation": "none_in_vulnerable_flow"}]
+    else:
+        base["safe_counterexample"] = {"cwe": cwe, "source_kind": details["source_kind"],
+                                       "sink_kind": details["sink_kind"],
+                                       "mitigation": details["mitigation"]}
+    return base
+
+
+def reviewed_initial_pair_metadata(rel: str, findings: list[dict], group_id: str) -> dict | None:
+    """Review multi-finding examples and their safe counterparts from the initial fixture set."""
+    if rel not in INITIAL_PROJECT_FILES:
+        return None
+    if group_id not in INITIAL_SAFE_CWES:
+        raise ValueError(f"initial fixture has no reviewed safe/vulnerable group: {rel} -> {group_id}")
+    language = rel.split("/", 1)[0]
+    cwes = {item["cwe"] for item in findings}
+    controls = INITIAL_SAFE_CWES[group_id]
+    if findings:
+        if not cwes or not cwes.issubset(INITIAL_CWE_METADATA):
+            raise ValueError(f"initial fixture contains an unreviewed CWE: {rel}: {sorted(cwes)}")
+        enriched = []
+        for finding in findings:
+            source_kind, sink_kind, _ = INITIAL_CWE_METADATA[finding["cwe"]]
+            item = {**finding, "source_kind": source_kind, "sink_kind": sink_kind,
+                    "mitigation": "none_in_vulnerable_flow"}
+            enriched.append(item)
+        return {
+            "framework": INITIAL_FRAMEWORKS[language],
+            "source_kind": "multiple source kinds; see per-finding metadata",
+            "sink_kind": "multiple sink kinds; see per-finding metadata",
+            "mitigation": "none_in_vulnerable_flows",
+            "vulnerabilities": enriched,
+            "review_status": "reviewed",
+            "review_note": "All CWE-marked source/sink flows manually reviewed; group safe controls compared against counterpart fixture. Framework inferred from imports and APIs.",
+        }
+    safe_items = []
+    for cwe in controls:
+        source_kind, sink_kind, _ = INITIAL_CWE_METADATA[cwe]
+        safe_items.append({"cwe": cwe, "source_kind": source_kind, "sink_kind": sink_kind,
+                           "mitigation": INITIAL_SAFE_CONTROLS[cwe]})
+    return {
+        "framework": INITIAL_FRAMEWORKS[language],
+        "source_kind": "multiple source kinds; see safe_counterexamples",
+        "sink_kind": "multiple sink kinds; see safe_counterexamples",
+        "mitigation": "multiple reviewed safe controls; see safe_counterexamples",
+        "safe_counterexamples": safe_items,
+        "review_status": "reviewed",
+        "review_note": "Listed safe controls manually checked against marker-labeled vulnerable flows in the pair; only listed CWE categories are claimed. Framework inferred from imports and APIs.",
+    }
+
+
 def generate() -> list[dict]:
     cfg = load_config()
     src = resolve(cfg["bench"]["src_dir"])
@@ -221,7 +417,7 @@ def generate() -> list[dict]:
         raw = path.read_text(encoding="utf-8", errors="replace")
         findings = labels_for(raw)
         clean, _ = strip_markers(raw)
-        group_id = case_group(rel, rels)
+        group_id = INITIAL_PAIR_GROUPS.get(rel, case_group(rel, rels))
         is_v2 = "/holdout_v2/" in f"/{rel}/"
         record = {
             "schema_version": 1,
@@ -249,6 +445,8 @@ def generate() -> list[dict]:
         }
         record.update(reviewed_holdout_metadata(rel, detect_language(path), findings, group_id)
                       or reviewed_dev_provenance(rel, group_id) or {})
+        record.update(reviewed_dev_pair_metadata(rel, detect_language(path), findings, group_id) or {})
+        record.update(reviewed_initial_pair_metadata(rel, findings, group_id) or {})
         records.append(record)
     return records
 
@@ -282,7 +480,7 @@ def validate() -> tuple[list[str], list[str], dict]:
         required = {"case_id", "path", "split", "language", "framework", "expected", "vulnerabilities",
                     "source_kind", "sink_kind", "mitigation", "provenance", "source_url", "source_revision",
                     "license", "case_group_id", "source_group_id", "source_group_verified", "review_status",
-                    "sha256", "normalized_code_sha256"}
+                    "provenance_reviewed", "sha256", "normalized_code_sha256"}
         missing = required - record.keys()
         if missing:
             errors.append(f"{rel}: missing keys {sorted(missing)}")
@@ -314,8 +512,10 @@ def validate() -> tuple[list[str], list[str], dict]:
                     finding.get(key) for key in ("source_kind", "sink_kind", "mitigation")):
                 errors.append(f"{rel}: vulnerability metadata lacks reviewed source/sink/mitigation")
         if record.get("expected") == "safe" and record.get("review_status") == "reviewed":
-            safe = record.get("safe_counterexample") or {}
-            if not all(safe.get(key) for key in ("cwe", "source_kind", "sink_kind", "mitigation")):
+            safe_items = record.get("safe_counterexamples") or [record.get("safe_counterexample") or {}]
+            if not safe_items or any(not all(safe.get(key) for key in
+                                             ("cwe", "source_kind", "sink_kind", "mitigation"))
+                                     for safe in safe_items):
                 errors.append(f"{rel}: reviewed safe case lacks target CWE/control metadata")
 
     source_files = {p.relative_to(src).as_posix() for p in src.rglob("*")
@@ -363,9 +563,11 @@ def validate() -> tuple[list[str], list[str], dict]:
         safe = next(member for member in members if member["expected"] == "safe")
         vulnerable = next(member for member in members if member["expected"] == "vulnerable")
         cwes = {item["cwe"] for item in vulnerable["vulnerabilities"]}
-        target_cwe = (safe.get("safe_counterexample") or {}).get("cwe")
-        if target_cwe and cwes != {target_cwe}:
-            errors.append(f"pair group {group}: safe target CWE {target_cwe} != vulnerable labels {sorted(cwes)}")
+        safe_targets = {item["cwe"] for item in safe.get("safe_counterexamples") or []}
+        if not safe_targets and (safe.get("safe_counterexample") or {}).get("cwe"):
+            safe_targets = {safe["safe_counterexample"]["cwe"]}
+        if safe_targets and not safe_targets.issubset(cwes):
+            errors.append(f"pair group {group}: safe target CWEs {sorted(safe_targets)} not covered by vulnerable labels {sorted(cwes)}")
     unreviewed = [r for r in records.values() if r.get("review_status") != "reviewed"]
     if unreviewed:
         warnings.append(f"{len(unreviewed)} of {len(records)} cases still need code-flow metadata review")

@@ -372,6 +372,17 @@ Aynı yeni metriklerle `--split dev --include-safe-pairs` çalıştırması 63 s
 
 Dev sorgularında da relevance etiketi kod akışının elle derecelenmesine değil manifest CWE ve `example_kind` metadata'sına dayalıdır. Ayrıca legacy dev kaynak gruplarının 30 fixture için doğrulanmamış olması nedeniyle bu değerler kesin genelleme ölçüsü değildir; human judgement ve source-group exclusion işi açık kalır.
 
+### Çoklu CWE safe counterexample'larıyla genişletilmiş dev retrieval ölçümü
+
+Manifest incelemesinden sonra safe dosyalar birden fazla güvenli CWE kontrolünü taşıyabiliyor; retrieval query üretimi `safe_counterexamples[]` içindeki her CWE için ayrı sorgu çıkaracak şekilde genişletildi. Tam dev çalıştırması 55 vulnerable penceresi ve 54 safe/CWE sorgusu olmak üzere 109 sorgu üretti. Metadata-proxy hedef örnek-türü sonuçları:
+
+| Arama | Target-kind Recall@1 | Target-kind Recall@3 | MRR (CWE family) |
+|---|---:|---:|---:|
+| BM25 | 0,450 | 0,624 | 0,590 |
+| BM25 ağırlığı 4x RRF | 0,422 | 0,587 | 0,577 |
+
+Bu daha geniş set, önceki 63 sorguluk provisional ölçümde görülen farkı aynı yönde gösteriyor: BM25-only arama beklenen safe/vulnerable örnek türünü daha sık üst sıralara koydu. Top-1 farkı 3 sorgudur; bunun retrieval-only proxy'si ve tek dev kümesi olduğu göz önünde bulundurulmalı. Full dev taramasında iki ağırlık profili aynı TP/FP/FN/F1 verdiği için hiçbir ranking varsayılanı değiştirilmedi. 109 sorgu da manuel relevance judgement değildir; safe/vulnerable ve CWE metadata'sı üzerinden oluşturulmuştur. İlk-commit'ten gelen 14 fixture source group'u hâlâ unknown olduğundan, bu çalışma source-group-bağımsızlığı iddiası taşımaz.
+
 ### Retrieval ağırlığı için eşleşmiş tam dev taraması
 
 Dev retrieval pilotunda BM25'in metadata-proxy örnek-türü Recall@1'i mevcut 4x fusion'dan biraz yüksekti. Bunun gerçek taramaya etkisini ölçmek için aynı 30 dev dosyası, Qwen2.5-Coder 7B, hints, prompt, indeks ve paired selection ile üç kez tarandı: no-RAG; mevcut `0.5 / 0.5 / 4.0` (language dense / global dense / BM25) ağırlıklı RRF; ve yalnızca ana fusion ağırlıkları `0 / 0 / 1` olan BM25-only aday. Pair fallback davranışı aynıdır; fallback karşı örneği gerektiğinde dense arama çağrısı yapabilir, dolayısıyla aday “dense altyapısının hiç çalışmadığı” anlamına gelmez.
@@ -384,4 +395,4 @@ Dev retrieval pilotunda BM25'in metadata-proxy örnek-türü Recall@1'i mevcut 4
 
 Bu tek eşleşmiş dev çalıştırmasında iki RAG ranking profili aynı tarama sayımlarını verdi; BM25-only ana ranking RAG/no-RAG farkını değiştirmedi. Her iki RAG koşulu no-RAG'e göre +4 TP, -3 FP, -4 FN ve +0,064 F1 gösterdi; safe-file FP 12'den 9'a indi. RAG yaklaşık 14,7K daha fazla prompt tokenı ve 66,6K context karakteri ekledi. Tek zamanlama tekrarından BM25-only'nin daha hızlı olduğu sonucu çıkarılmamalıdır.
 
-Sonuç: BM25-only değişikliği retrieval-only proxy'sinde daha iyi görünse de tam tarama kazanımı getirmedi; bu nedenle varsayılan RRF ağırlıkları **değiştirilmedi**. Bu iç dev sonucu tuning kanıtıdır, final/bağımsız sonuç değildir. Daha güçlü safe/vulnerable human relevance judgement'ı, 30 dev fixture için code-flow metadata review, 14 initial-commit dosyasında kaynağı belirsiz source group, birden çok tekrar ve yeni bağımsız kaynak holdout'u bekliyor. Git kökeni taramasında diğer 16 dev fixture'ın 8 pair'i belirli bir takım commit'ine izlenebildi. Ham raporlar yerel `reports/bench_qwen2.5-coder-7b_{hints,rag-hints}_20261209-000614.json`, `...001259.json`, `...001911.json` adlarıyla bulunur; arşivlenmez.
+Sonuç: BM25-only değişikliği retrieval-only proxy'sinde daha iyi görünse de tam tarama kazanımı getirmedi; bu nedenle varsayılan RRF ağırlıkları **değiştirilmedi**. Bu iç dev sonucu tuning kanıtıdır, final/bağımsız sonuç değildir. Daha güçlü safe/vulnerable human relevance judgement'ı, initial-commit 14 dosyasında source group'u belirsizliği, birden çok tekrar ve yeni bağımsız kaynak holdout'u bekliyor. Git kökeni taramasındaki diğer 16 dev fixture'ın 8 pair'i source/sink/mitigation açısından da elle incelendi; tüm 80 fixture için code-flow metadata review tamamlandı. Ham raporlar yerel `reports/bench_qwen2.5-coder-7b_{hints,rag-hints}_20261209-000614.json`, `...001259.json`, `...001911.json` adlarıyla bulunur; arşivlenmez.

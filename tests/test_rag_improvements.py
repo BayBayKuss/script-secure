@@ -71,6 +71,7 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('"safe_files": 15', result.stdout)
         self.assertIn('"safe_files": 25', result.stdout)
+        self.assertNotIn("still need code-flow metadata review", result.stdout)
         # Initial-project fixtures still have unknown upstream origins; newer authored pairs are grouped.
         self.assertIn("14 cases lack verified source groups", result.stdout)
 
@@ -100,6 +101,8 @@ class SplitTests(unittest.TestCase):
     def test_legacy_dev_provenance_records_git_evidence_and_unknown_origin(self):
         import json
         records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
+        self.assertEqual(len(records), 80)
+        self.assertTrue(all(r["review_status"] == "reviewed" for r in records))
         dev = [r for r in records if r["split"] == "dev"]
         self.assertTrue(all(r["provenance_reviewed"] for r in dev))
         paired_revision = "153d988480bbb18bfc736e5415c6618260c56a3f"
@@ -108,10 +111,20 @@ class SplitTests(unittest.TestCase):
         initial_files = [r for r in dev if r["source_revision"] == initial_revision]
         self.assertEqual(len(team_pairs), 16)
         self.assertTrue(all(r["source_group_verified"] for r in team_pairs))
+        self.assertTrue(all(r["review_status"] == "reviewed" for r in team_pairs))
         self.assertEqual(len({r["source_group_id"] for r in team_pairs}), 8)
+        for record in team_pairs:
+            if record["expected"] == "vulnerable":
+                finding, = record["vulnerabilities"]
+                self.assertTrue(finding["source_kind"] and finding["sink_kind"])
+                self.assertEqual(finding["mitigation"], "none_in_vulnerable_flow")
+            else:
+                safe = record["safe_counterexample"]
+                self.assertTrue(safe["cwe"] and safe["mitigation"])
         self.assertEqual(len(initial_files), 14)
         self.assertTrue(all(not r["source_group_verified"] for r in initial_files))
         self.assertTrue(all("author is unknown" in r["provenance_note"] for r in initial_files))
+        self.assertTrue(all(r["review_status"] == "reviewed" for r in initial_files))
 
     def test_manifest_records_benchmark_hashes_and_dataset_distribution(self):
         from vulnscan.config import load_config
