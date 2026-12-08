@@ -71,8 +71,8 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('"safe_files": 15', result.stdout)
         self.assertIn('"safe_files": 25', result.stdout)
-        # Legacy dev cases still lack verified upstream groups; reviewed synthetic holdout pairs are separate.
-        self.assertIn("30 cases lack verified source groups", result.stdout)
+        # Initial-project fixtures still have unknown upstream origins; newer authored pairs are grouped.
+        self.assertIn("14 cases lack verified source groups", result.stdout)
 
     def test_holdout_v2_manifest_contains_reviewed_flow_and_mitigation_metadata(self):
         import json
@@ -81,6 +81,7 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(len(holdout), 50)
         self.assertTrue(all(r["review_status"] == "reviewed" for r in holdout))
         self.assertTrue(all(r["source_group_verified"] for r in holdout))
+        self.assertTrue(all(r["provenance_reviewed"] for r in holdout))
         pair_counts = {}
         for record in holdout:
             pair_counts[record["case_group_id"]] = pair_counts.get(record["case_group_id"], 0) + 1
@@ -95,6 +96,22 @@ class SplitTests(unittest.TestCase):
             else:
                 safe, = [record["safe_counterexample"]]
                 self.assertTrue(safe["mitigation"])
+
+    def test_legacy_dev_provenance_records_git_evidence_and_unknown_origin(self):
+        import json
+        records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
+        dev = [r for r in records if r["split"] == "dev"]
+        self.assertTrue(all(r["provenance_reviewed"] for r in dev))
+        paired_revision = "153d988480bbb18bfc736e5415c6618260c56a3f"
+        initial_revision = "bd1bc746e683c9b1913346b6897df34dbc93bb55"
+        team_pairs = [r for r in dev if r["source_revision"] == paired_revision]
+        initial_files = [r for r in dev if r["source_revision"] == initial_revision]
+        self.assertEqual(len(team_pairs), 16)
+        self.assertTrue(all(r["source_group_verified"] for r in team_pairs))
+        self.assertEqual(len({r["source_group_id"] for r in team_pairs}), 8)
+        self.assertEqual(len(initial_files), 14)
+        self.assertTrue(all(not r["source_group_verified"] for r in initial_files))
+        self.assertTrue(all("author is unknown" in r["provenance_note"] for r in initial_files))
 
     def test_manifest_records_benchmark_hashes_and_dataset_distribution(self):
         from vulnscan.config import load_config

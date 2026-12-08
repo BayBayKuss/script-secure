@@ -28,6 +28,27 @@ SPLITS = Path("benchmark/splits.json")
 PAIR_SUFFIXES = ("_safe", "-safe", "safe", "_vulnerable", "-vulnerable", "vulnerable",
                  "_vuln", "-vuln", "vuln")
 HOLDOUT_REVISION = "4291d907b9680ba6018e47151fba2bd4bccca739"
+DEV_PAIR_REVISION = "153d988480bbb18bfc736e5415c6618260c56a3f"
+DEV_INITIAL_REVISION = "bd1bc746e683c9b1913346b6897df34dbc93bb55"
+DEV_PAIR_FILES = {
+    "csharp/idor_holdout_safe.cs", "csharp/idor_holdout_vuln.cs",
+    "java/path_holdout_safe.java", "java/path_holdout_vuln.java",
+    "java/sql_dev_safe.java", "java/sql_dev_vuln.java",
+    "javascript/idor_holdout_safe.js", "javascript/idor_holdout_vuln.js",
+    "javascript/xss_holdout_safe.js", "javascript/xss_holdout_vuln.js",
+    "php/sql_holdout_safe.php", "php/sql_holdout_vuln.php",
+    "python/idor_dev_safe.py", "python/idor_dev_vuln.py",
+    "python/path_dev_safe.py", "python/path_dev_vuln.py",
+}
+INITIAL_PROJECT_FILES = {
+    "csharp/AccountControllerSafe.cs", "csharp/OrdersController.cs",
+    "go/handlers_safe.go", "go/main.go",
+    "java/DocumentController.java", "java/ReportControllerSafe.java",
+    "javascript/server.js", "javascript/server_safe.js",
+    "php/admin.php", "php/profile_safe.php",
+    "python/notes_api_safe.py", "python/shop_api.py",
+    "ruby/documents_controller.rb", "ruby/folders_controller_safe.rb",
+}
 HOLDOUT_CWE_METADATA = {
     "CWE-22": {
         "source_kind": "http_file_name_parameter",
@@ -131,6 +152,7 @@ def reviewed_holdout_metadata(rel: str, language: str, findings: list[dict], gro
         "provenance": "team_authored_synthetic_fixture",
         "source_revision": HOLDOUT_REVISION,
         "license": "MIT (repository license; synthetic fixture)",
+        "provenance_reviewed": True,
         "source_group_id": f"synthetic-pair:{group_id}",
         "source_group_verified": True,
         "review_status": "reviewed",
@@ -155,6 +177,31 @@ def reviewed_holdout_metadata(rel: str, language: str, findings: list[dict], gro
             "safe_counterexample": {"cwe": cwe, **details},
         })
     return record
+
+
+def reviewed_dev_provenance(rel: str, group_id: str) -> dict | None:
+    """Record what Git history establishes without claiming unknown upstream origins."""
+    if rel in DEV_PAIR_FILES:
+        return {
+            "provenance": "team_authored_synthetic_fixture_pair",
+            "source_revision": DEV_PAIR_REVISION,
+            "license": "MIT (repository license; synthetic fixture)",
+            "source_group_id": f"synthetic-pair:{group_id}",
+            "source_group_verified": True,
+            "provenance_reviewed": True,
+            "provenance_note": "Added as a vulnerable/safe fixture pair in the recorded team project commit; no external source was used.",
+        }
+    if rel in INITIAL_PROJECT_FILES:
+        return {
+            "provenance": "repository_initial_commit; external origin unrecorded",
+            "source_revision": DEV_INITIAL_REVISION,
+            "license": "MIT (repository license; original source attribution unknown)",
+            "source_group_id": "",
+            "source_group_verified": False,
+            "provenance_reviewed": True,
+            "provenance_note": "Git history reaches the initial project commit, whose author is unknown; files contain no upstream URL, source revision, or template identifier.",
+        }
+    return None
 
 
 def generate() -> list[dict]:
@@ -192,6 +239,7 @@ def generate() -> list[dict]:
             "source_url": "",
             "source_revision": "",
             "license": "repository-MIT; contributor/source attribution requires review" if is_v2 else "unverified",
+            "provenance_reviewed": False,
             "case_group_id": group_id,
             "source_group_id": f"unverified:{group_id}",
             "source_group_verified": False,
@@ -199,7 +247,8 @@ def generate() -> list[dict]:
             "sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
             "normalized_code_sha256": hashlib.sha256(" ".join(clean.split()).encode("utf-8")).hexdigest(),
         }
-        record.update(reviewed_holdout_metadata(rel, detect_language(path), findings, group_id) or {})
+        record.update(reviewed_holdout_metadata(rel, detect_language(path), findings, group_id)
+                      or reviewed_dev_provenance(rel, group_id) or {})
         records.append(record)
     return records
 
@@ -319,7 +368,10 @@ def validate() -> tuple[list[str], list[str], dict]:
             errors.append(f"pair group {group}: safe target CWE {target_cwe} != vulnerable labels {sorted(cwes)}")
     unreviewed = [r for r in records.values() if r.get("review_status") != "reviewed"]
     if unreviewed:
-        warnings.append(f"{len(unreviewed)} of {len(records)} cases still need manual metadata/provenance review")
+        warnings.append(f"{len(unreviewed)} of {len(records)} cases still need code-flow metadata review")
+    provenance_unreviewed = [r for r in records.values() if not r.get("provenance_reviewed", False)]
+    if provenance_unreviewed:
+        warnings.append(f"{len(provenance_unreviewed)} of {len(records)} cases still need provenance review")
     unverified_sources = [r for r in records.values() if not r["source_group_verified"]]
     if unverified_sources:
         warnings.append(f"{len(unverified_sources)} cases lack verified source groups; source-level split isolation remains incomplete")
