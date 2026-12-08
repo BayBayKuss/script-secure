@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-from collections import Counter
 from dataclasses import dataclass, field
 
 from .config import resolve
@@ -32,12 +31,16 @@ def document_text(model: str, text: str) -> str:
     return f"search_document: {text}" if "nomic-embed" in model else text
 
 
-def rrf(lists: list[list[dict]], k: int = 60) -> list[dict]:
+def rrf(lists: list[list[dict]], k: int = 60, weights: list[float] | None = None) -> list[dict]:
+    """Reciprocal-rank fusion; optional per-list weights default to equal contribution."""
     scores: dict[str, float] = {}
     first: dict[str, dict] = {}
-    for hits in lists:
+    weights = weights or [1.0] * len(lists)
+    if len(weights) != len(lists):
+        raise ValueError("RRF weights must match the number of ranked lists")
+    for hits, weight in zip(lists, weights):
         for rank, hit in enumerate(hits):
-            scores[hit["id"]] = scores.get(hit["id"], 0.0) + 1.0 / (k + rank + 1)
+            scores[hit["id"]] = scores.get(hit["id"], 0.0) + weight / (k + rank + 1)
             first.setdefault(hit["id"], hit)
     return [dict(first[i], score=s) for i, s in sorted(scores.items(), key=lambda kv: -kv[1])]
 
@@ -124,33 +127,50 @@ class Retriever:
         fam = family(language)
         lines = code.splitlines()
 
-        # 1) code -> similar vulnerable examples: one query per risky line (+-6 lines) and one for the chunk
+        # 1) Code -> similar vulnerable examples. A small number of distinct hinted regions plus
+        # the full chunk preserves CWE coverage while avoiding many repeated embedding/DB calls.
         queries: list[str] = []
         used: list[int] = []
-        for hint in hints:
-            idx = hint.line - start
-            if not 0 <= idx < len(lines) or any(abs(idx - u) < 6 for u in used):
-                continue
-            used.append(idx)
-            queries.append("\n".join(lines[max(0, idx - 6): idx + 7]))
-            if len(queries) >= 6:
-                break
-        queries.append(code[:3500])
-        embeddings = self._embed("code_examples", queries)
-        lists = []
-        for query, emb in zip(queries, embeddings):
-            lists.append(self.store.query("code_examples", emb, 8, where={"language": fam}))
-            lists.append(self.store.query("code_examples", emb, 4))
-            lists.append(self.store.bm25("code_examples", query, 6, where={"language": fam}))
-        records = [r for r in (json.loads(h["metadata"].get("record") or "{}") for h in rrf(lists)) if r]
+        used_cwes: set[str] = set()
+        if hints and self.k_examples > 0:
+            for hint in hints:
+                idx = hint.line - start
+                if (not 0 <= idx < len(lines) or any(abs(idx - u) < 6 for u in used)
+                        or hint.cwe in used_cwes):
+                    continue
+                used.append(idx)
+                used_cwes.add(hint.cwe)
+                queries.append("\n".join(lines[max(0, idx - 6): idx + 7]))
+                if len(queries) >= 3:
+                    break
+            queries.append(code[:3500])
+        embeddings = self._embed("code_examples", queries) if queries else []
+        # Batch dense retrieval for all query windows (language-aware and cross-language); BM25
+        # remains per-window because each query has its own lexical ranking.
+        if queries:
+            dense_language = self.store.query_many("code_examples", embeddings, 8, where={"language": fam})
+            dense_global = self.store.query_many("code_examples", embeddings, 4)
+            lexical = [self.store.bm25("code_examples", query, 6, where={"language": fam}) for query in queries]
+            lists = dense_language + dense_global + lexical
+            # Retrieval-only evaluation favored BM25: keep dense hits as a semantic fallback while
+            # giving code-token overlap more influence. The two dense channels share half of the
+            # dense weight each (language-filtered + cross-language).
+            weights = [0.5] * len(queries) + [0.5] * len(queries) + [2.0] * len(queries)
+            records = [r for r in (json.loads(h["metadata"].get("record") or "{}")
+                                   for h in rrf(lists, weights=weights)) if r]
+        else:
+            embeddings, records = [], []
 
-        # sink-aware selection: first the best example for every hinted weakness, then fill by fused rank
+        # Select only examples tied to a hinted CWE family; unrelated hits do not fill unused slots.
         examples: list[dict] = []
         chosen: set[str] = set()
         for cwe in dict.fromkeys(h.cwe for h in hints):
             if len(examples) >= self.k_examples:
                 break
-            match = next((r for r in records if r["id"] not in chosen and same_family(r["cwe"], cwe)), None)
+            candidates = [r for r in records if r["id"] not in chosen and same_family(r["cwe"], cwe)]
+            # Prefer examples written in the target language; cross-language examples are fallback.
+            match = next((r for r in candidates if family(r.get("language", "")) == fam),
+                         candidates[0] if candidates else None)
             if match is None:                       # nothing similar enough in the fused list: ask by CWE
                 members = family_members(cwe)
                 where = {"cwe": members[0]} if len(members) == 1 else {"cwe": {"$in": members}}
@@ -159,16 +179,6 @@ class Retriever:
             if match and match["id"] not in chosen:
                 examples.append(match)
                 chosen.add(match["id"])
-        per_cwe: Counter = Counter(e["cwe"] for e in examples)
-        for rec in records:
-            if len(examples) >= self.k_examples:
-                break
-            if rec["id"] in chosen or per_cwe[rec["cwe"]] >= 2:
-                continue
-            examples.append(rec)
-            chosen.add(rec["id"])
-            per_cwe[rec["cwe"]] += 1
-
         # 2) knowledge: CWE entries for hinted weaknesses, matching OWASP guidance, then pure semantic matches
         knowledge: list[dict] = []
         seen: set[str] = set()
@@ -182,17 +192,26 @@ class Retriever:
                               "url": meta.get("url", ""), "cwe": meta.get("cwe", "")})
 
         candidates = list(dict.fromkeys(h.cwe for h in hints))[:3]
-        for cwe in candidates:
-            for hit in self.store.get("knowledge", where={"$and": [{"cwe": cwe}, {"section": "summary"}]}, limit=1):
-                add(hit)
-        emb = self._embed("knowledge", [code[:3500]])[0]
-        for cwe in candidates:
-            for hit in self.store.query("knowledge", emb, 1, where={"$and": [{"kind": "owasp"}, {"cwe": cwe}]}):
-                add(hit)
-        for hit in self.store.query("knowledge", emb, self.k_knowledge):
-            if len(knowledge) >= self.k_knowledge + len(candidates):
-                break
-            add(hit)
+        if self.k_knowledge > 0:
+            for cwe in candidates:
+                if len(knowledge) >= self.k_knowledge:
+                    break
+                for hit in self.store.get("knowledge", where={"$and": [{"cwe": cwe}, {"section": "summary"}]}, limit=1):
+                    add(hit)
+            emb = self._embed("knowledge", [code[:3500]])[0]
+            # Fetch likely OWASP documents once, then select the best matching CWE per hint locally.
+            owasp_hits = self.store.query("knowledge", emb, max(8, len(candidates) * 4), where={"kind": "owasp"})
+            for cwe in candidates:
+                if len(knowledge) >= self.k_knowledge:
+                    break
+                hit = next((item for item in owasp_hits if item["metadata"].get("cwe") == cwe), None)
+                if hit:
+                    add(hit)
+            if len(knowledge) < self.k_knowledge:
+                for hit in self.store.query("knowledge", emb, self.k_knowledge):
+                    if len(knowledge) >= self.k_knowledge:
+                        break
+                    add(hit)
         return RetrievedContext(examples, knowledge)
 
     def similar_cves(self, items: list[tuple[str, str]], k: int) -> list[list[dict]]:

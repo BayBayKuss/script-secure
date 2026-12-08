@@ -114,6 +114,18 @@ class VectorStore:
         return [_hit(i, d, m, 1.0 - dist)
                 for i, d, m, dist in zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0])]
 
+    def query_many(self, name: str, embeddings: list[list[float]], k: int,
+                   where: dict | None = None) -> list[list[dict]]:
+        """Run a batch of dense queries in one Chroma request."""
+        if not embeddings:
+            return []
+        res = self._collection(name).query(query_embeddings=embeddings, n_results=k, where=where,
+                                           include=["documents", "metadatas", "distances"])
+        return [[_hit(i, d, m, 1.0 - dist)
+                 for i, d, m, dist in zip(ids, docs, metas, distances)]
+                for ids, docs, metas, distances in zip(
+                    res["ids"], res["documents"], res["metadatas"], res["distances"])]
+
     def get(self, name: str, where: dict, limit: int = 5) -> list[dict]:
         res = self._collection(name).get(where=where, limit=limit, include=["documents", "metadatas"])
         return [_hit(i, d, m, 1.0) for i, d, m in zip(res["ids"], res["documents"], res["metadatas"])]

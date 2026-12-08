@@ -61,7 +61,7 @@ def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -
         by_file[f["file"]].append(f)
     tp = fp = fn = dup = located = 0
     per_lang: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0})
-    per_cwe: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fn": 0})
+    per_cwe: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0})
     files: dict[str, dict] = {}
     for rel, truth in labels.items():
         lang = rel.split("/")[0]
@@ -85,6 +85,7 @@ def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -
             elif status == "fp":
                 fp += 1
                 per_lang[lang]["fp"] += 1
+                per_cwe[pred["cwe"]]["fp"] += 1
             else:
                 dup += 1
         for i, gt in enumerate(truth):
@@ -138,7 +139,11 @@ def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use
     report = {
         "model": scanner.model, "embed_model": result.embed_model, "mode": mode,
         "created": datetime.now().isoformat(timespec="seconds"), "files": len(labels),
-        "seconds": result.seconds, "llm_seconds": result.llm_seconds, "output_tokens": result.output_tokens,
+        "seconds": result.seconds, "llm_seconds": result.llm_seconds,
+        "retrieval_seconds": result.retrieval_seconds,
+        "prompt_tokens": sum(c.get("prompt_tokens", 0) for c in result.chunk_stats),
+        "context_chars": sum(c.get("context_chars", 0) for c in result.chunk_stats),
+        "output_tokens": result.output_tokens,
         "chunks": result.chunks, "truncated_chunks": result.truncated_chunks, "errors": result.errors,
         "metrics": metrics, "findings": [f.to_dict() for f in result.findings], "chunk_stats": result.chunk_stats,
     }
@@ -167,6 +172,15 @@ def print_metrics(report: dict, console: Console) -> None:
         rec = c["tp"] / (c["tp"] + c["fn"]) if c["tp"] + c["fn"] else 0.0
         table.add_row(lang, str(c["tp"]), str(c["fp"]), str(c["fn"]), f"{rec:.2f}")
     console.print(table)
+    cwe_table = Table(title="per CWE (rare categories need more labeled examples)")
+    for col in ("CWE", "TP", "FP", "FN", "precision", "recall"):
+        cwe_table.add_column(col)
+    for cwe, c in sorted(m["per_cwe"].items()):
+        cwe_precision = c["tp"] / (c["tp"] + c["fp"]) if c["tp"] + c["fp"] else 0.0
+        cwe_recall = c["tp"] / (c["tp"] + c["fn"]) if c["tp"] + c["fn"] else 0.0
+        cwe_table.add_row(cwe, str(c["tp"]), str(c["fp"]), str(c["fn"]),
+                          f"{cwe_precision:.2f}", f"{cwe_recall:.2f}")
+    console.print(cwe_table)
     missed = [(rel, gt) for rel, d in m["files"].items() for gt in d["fn"]]
     if missed:
         console.print("[yellow]missed:[/] " + ", ".join(escape(f"{rel}:{gt['lines'][0]} {gt['cwe']}") for rel, gt in missed))
@@ -185,12 +199,13 @@ def compare(files: list[Path], console: Console) -> None:
         return
     table = Table(title="benchmark comparison")
     for col in ("model", "mode", "precision", "recall", "F1", "TP", "FP", "FN", "loc.recall", "safe FP",
-                "s/file", "date"):
+                "s/file", "RAG s", "LLM s", "prompt tok", "date"):
         table.add_column(col)
     for r in sorted(rows, key=lambda d: -prf(d["metrics"]["tp"], d["metrics"]["fp"], d["metrics"]["fn"])[2]):
         m = r["metrics"]
         precision, recall, f1 = prf(m["tp"], m["fp"], m["fn"])
         table.add_row(escape(r["model"]), r["mode"], f"{precision:.2f}", f"{recall:.2f}", f"{f1:.2f}",
                       str(m["tp"]), str(m["fp"]), str(m["fn"]), f"{m['location_recall']:.2f}", str(m["safe_file_fp"]),
-                      f"{r['seconds'] / max(r['files'], 1):.0f}", r["created"][:16])
+                      f"{r['seconds'] / max(r['files'], 1):.0f}", f"{r.get('retrieval_seconds', 0):.1f}",
+                      f"{r.get('llm_seconds', 0):.1f}", str(r.get("prompt_tokens", "-")), r["created"][:16])
     console.print(table)

@@ -49,6 +49,7 @@ class ScanResult:
     chunks: int = 0
     seconds: float = 0.0
     llm_seconds: float = 0.0
+    retrieval_seconds: float = 0.0
     output_tokens: int = 0
     truncated_chunks: int = 0
     errors: list[str] = field(default_factory=list)
@@ -153,7 +154,9 @@ class Scanner:
                 task = progress.add_task("retrieving context", total=len(jobs))
                 for job in jobs:
                     code = "\n".join(job.lines[job.start - 1:job.end])
+                    retrieval_started = time.perf_counter()
                     job.context = self.retriever.for_chunk(job.language, code, job.start, job.hints)
+                    result.retrieval_seconds += time.perf_counter() - retrieval_started
                     progress.advance(task)
             task = progress.add_task(f"analyzing with {self.model}", total=len(jobs))
             raw: list[Finding] = []
@@ -170,6 +173,7 @@ class Scanner:
                 result.truncated_chunks += int(bool(stats.get("truncated")))
                 result.chunk_stats.append({"file": job.rel, "start": job.start, "end": job.end,
                                            "hints": len(job.hints),
+                                           "context_chars": len(context_text),
                                            "retrieved": job.context.summary() if job.context else None, **stats})
                 raw.extend(findings)
                 progress.advance(task)
@@ -178,10 +182,13 @@ class Scanner:
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")
         if self.retriever and self.cfg["rag"]["top_k_cves"] > 0 and result.findings:
+            retrieval_started = time.perf_counter()
             similar = self.retriever.similar_cves([(f.cwe, f"{f.title}. {f.explanation}") for f in result.findings],
                                                   self.cfg["rag"]["top_k_cves"])
+            result.retrieval_seconds += time.perf_counter() - retrieval_started
             for f, cves in zip(result.findings, similar):
                 f.similar_cves = cves
         result.seconds = round(time.time() - started, 1)
         result.llm_seconds = round(result.llm_seconds, 1)
+        result.retrieval_seconds = round(result.retrieval_seconds, 1)
         return result

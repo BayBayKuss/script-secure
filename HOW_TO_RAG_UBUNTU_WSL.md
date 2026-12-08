@@ -168,6 +168,14 @@ python -m vulnscan search "SQL query built by concatenating request input" -c co
 
 Terminalde sonuçların başlığını, CWE bilgisini ve kaynak alanını inceleyin. Aynı anlamı farklı kelimelerle tarif etmek de ilgili belgeyi buldurabilir; bu, vektör retrieval adımıdır.
 
+Etiketli benchmark örneklerinde retrieval kalitesini analiz modelini çağırmadan ölçmek için:
+
+```bash
+python scripts/benchmark_retrieval.py --config config.toml --output reports/retrieval.json
+```
+
+Komut, `benchmark/src/` içindeki `VULN` işaretlerinden test sorguları üretir ve etiketli her açığın satır çevresinde doğru CWE ailesinden kod örneği bulma başarısını dense, BM25 ve hibrit aramada `Recall@k` / MRR ile raporlar. Çalıştırmadan önce config'teki embedding modelinin mevcut ChromaDB indeksini oluşturan modelle aynı olduğundan emin olun; uyuşmazsa `ingest` işlemini seçtiğiniz modelle tekrar çalıştırın. Bu, yalnızca retrieval katmanını ölçer; uçtan uca tarama benchmarkı yerine geçmez.
+
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
 
 Repodaki örnek Python dosyası SQL sorgusuna kullanıcı girdisi ekleme ve komut çalıştırma gibi birden fazla riskli örüntü içerir. Dosya analiz amacıyla kullanılır; **çalıştırmayın**.
@@ -212,7 +220,7 @@ Tam indirme CISA KEV ve NVD verilerini de alır; NVD erişimi yavaş olabilir ve
 
 ## 11. Teslim arşivi hakkında
 
-`rag.zip`, proje kaynaklarını, `README.md`, `LICENSE` ve bu tutorial'ı içermelidir. `.git/`, sanal ortam, ham kaynak indirmeleri, işlenmiş veri ve ChromaDB indeksi arşive eklenmez; tutorial bu dosyaları yeniden üretme adımlarını verir.
+`rag.zip`, proje kaynaklarını, `README.md`, `LICENSE`, bu tutorial'ı, `RAG_IMPROVEMENT_REPORT.md` ve retrieval benchmark scriptini içermelidir. `.git/`, sanal ortam, ham kaynak indirmeleri, işlenmiş veri ve ChromaDB indeksi arşive eklenmez; tutorial bu dosyaları yeniden üretme adımlarını verir.
 
 Tutorial komutları örnek bir Ubuntu/WSL kurulumuna yöneliktir. Ekip bilgisayarında uçtan uca denenmeden kurulumun her WSL sürümünde doğrulandığı iddia edilmemelidir. Deneme ortamı ve sonuçları `WORK_LOG.md` içinde tutulur.
 
