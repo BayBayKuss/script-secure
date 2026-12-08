@@ -6,10 +6,11 @@ Bu belge, RAG arama ve bağlam oluşturma katmanında yapılan ölçümleri kayd
 
 | Koşul | TP | FP | FN | F1 | Konum recall | Süre |
 |---|---:|---:|---:|---:|---:|---:|
-| No-RAG önceki koşu | 28 | 19 | 19 | 0,596 | 0,66 | 1.497,7 sn |
-| No-RAG tekrar | 28 | 19 | 19 | 0,596 | 0,66 | 1.719,8 sn |
+| No-RAG önceki koşu (GPU offload yoktu) | 28 | 19 | 19 | 0,596 | 0,66 | 1.497,7 sn |
+| No-RAG tekrar (GPU offload yoktu) | 28 | 19 | 19 | 0,596 | 0,66 | 1.719,8 sn |
+| No-RAG, güncel varsayılan config + GPU | 30 | 14 | 17 | 0,659 | 0,70 | 254,4 sn |
 
-Kalite sayımları aynıdır. Süre farkı, CPU'da çalışan yerel çıkarımın ortam yüküne duyarlı olduğunu gösterir.
+İlk iki koşuda NVIDIA kullanımı görülmedi; aynı model/seed ile kalite sayımları tekrarında eşleşti. GPU koşusu ayrı bir tekrar olarak raporlanıyor; GPU/CPU farkı ve model çıktısının değişkenliği yüzünden CPU ve GPU metriklerini tek bir nedene bağlamıyoruz.
 
 ## 2. Mevcut getirilen kaynakların denetimi
 
@@ -49,17 +50,21 @@ Arama süreleri: ilk soğuk koşuda embedding 32,13 sn, Chroma/BM25 sorguları 0
 |---|---:|---:|---:|---:|---:|---:|---:|
 | İlk ölçüm (önceki kod) | 31 | 14 | 16 | 0,674 | 0,766 | 11 | 2.991,7 sn |
 | Sorgu batching + bağlam cap | 34 | 18 | 13 | 0,687 | 0,787 | 17 | 369,6 sn |
-| CWE ile eşleşen örnekler, ipucusuz chunk'ta örnek yok | **35** | **14** | **12** | **0,729** | **0,809** | **13** | **351,0 sn** |
+| CWE ile eşleşen örnekler, ipucusuz chunk'ta örnek yok (GPU) | **35** | **14** | **12** | **0,729** | **0,809** | **13** | **351,0 sn** |
+| Aynı sürüm, varsayılan config ile tekrar (GPU) | **35** | **14** | **12** | **0,729** | **0,809** | **13** | **291,1 sn** |
 
-No-RAG tekrarına kıyasla son RAG koşusu 7 fazla doğru bulgu, 5 az yanlış alarm, 7 az kaçırma verdi; F1 0,596'dan 0,729'a çıktı. Önceki RAG sürümüne göre F1 0,055 yükseldi; güvenli dosya FP 11'den 13'e çıktı. Ara sürümün gürültüsü daha yüksek olduğu için alakasız örnekleri kota doldurmak amacıyla eklememe kararı korundu.
+Güncel GPU no-RAG koşusuna kıyasla RAG iki tekrarda da 5 fazla doğru bulgu, aynı 14 toplam yanlış alarm, 5 az kaçırma verdi; F1 0,659'dan 0,729'a çıktı. Güvenli dosya FP iki koşulda da 13. Önceki RAG sürümüne göre F1 0,055 yükseldi; ilk RAG ölçümündeki güvenli dosya FP 11'den 13'e çıktı. Ara sürümün gürültüsü daha yüksek olduğu için alakasız örnekleri kota doldurmak amacıyla eklememe kararı korundu.
 
 ### Son koşunun süre ve bağlam ölçümleri
 
-| Toplam süre | Retrieval | LLM | Prompt token | Bağlam karakteri | Output token | Chunk | Kesilme / hata |
-|---:|---:|---:|---:|---:|---:|---:|---|
-| 351,0 sn | 8,1 sn | 342,9 sn | 45.273 | 92.935 | 6.594 | 14 | 0 / 0 |
+| GPU RAG koşusu | Toplam süre | Retrieval | LLM | Prompt token | Bağlam karakteri | Output token |
+|---|---:|---:|---:|---:|---:|---:|
+| İlk | 351,0 sn | 8,1 sn | 342,9 sn | 45.273 | 92.935 | 6.594 |
+| Varsayılan config ile tekrar | 291,1 sn | 7,2 sn | 283,8 sn | 45.273 | 92.935 | 6.594 |
 
-Retrieval, toplam sürenin yaklaşık %2,3'ü; kalan zaman model analizinde harcandı. İlk iyileştirilmiş sürümde bağlam karakter toplamı 102.672, prompt tokenı 47.703 idi; son sürümde bunlar sırasıyla 92.935 ve 45.273 oldu. Önceki RAG raporundaki prompt tokenı 56.752 idi. GPU etkinliği ve yük farklı olduğundan 2.991,7 sn olan eski RAG koşusuyla ham saniyeleri doğrudan hızlanma oranı olarak karşılaştırmıyoruz; aynı yeni koşuda retrieval/LLM faz süreleri ölçülebilir durumda.
+`ollama ps`, iki GPU RAG koşusunda hem `qwen2.5-coder:7b` hem `bge-m3:latest` için `100% GPU` gösterdi; `nvidia-smi` yaklaşık 6 GB / 8 GB VRAM kullanımını gösterdi. Bu son değer GPU'ya ayrılan bellek, anlık kullanım yüzdesi değil.
+
+Retrieval toplam sürenin %2,5'i civarında; maliyetin çoğu LLM analizinde. GPU'da no-RAG LLM süresi 254,4 sn, RAG LLM süresi 283,8 sn; RAG bağlamı toplam prompt tokenını 24.087'den 45.273'e çıkardı ve uçtan uca süreyi 254,4'ten 291,1 saniyeye uzattı. Eski 2.991,7 saniyelik koşulla doğrudan hız oranı kıyaslamıyoruz; orada GPU yerleşimi aynı şekilde doğrulanmamıştı.
 
 ### Son koşunun dil kırılımı
 
@@ -91,4 +96,12 @@ JavaScript recall'ı en düşük (0,57), Python'da yanlış alarm sayısı en y�
 
 ## 6. Veri kümesi kapsamı ve sınırlamalar
 
-Mevcut set 14 dosya içeriyor: yedi dilin her birinde bir güvenli, bir zafiyetli dosya. Toplam 47 etiket 19 CWE'ye dağılıyor; CWE başına etiket sayısı 1 ile 7 arasında. Dil düzeyinde dosya sayısı dengeli, CWE düzeyinde değil. Nadir kategoriler için sonuçlar yön gösterir; güvenilir genelleme için her CWE ailesinde daha çok, bağımsız güvenli ve açık örnekleri gerekir.
+Mevcut set 14 dosya içeriyor: yedi dilin her birinde bir güvenli, bir zafiyetli dosya. Toplam 47 açık etiketi, yalnızca 7 zafiyetli dosyaya dağılmış; yani 47 ölçüm 47 bağımsız program anlamına gelmiyor. Etiketler 19 CWE'ye dağılıyor, CWE başına 1–7 bulgu var. Dil düzeyinde dosya sayısı dengeli, CWE düzeyinde değil. Bu set dönem projesi demosu ve ilk karşılaştırma için yeterli; yöntemin genel başarı iddiası için yeterli değil. Güvenilir ölçüm için dosya/depoya göre ayrılmış test seti ve daha fazla bağımsız güvenli/açık örneği gerekir.
+
+## 7. Önerilen sonraki işler
+
+1. **Test setini büyüt:** Öncelik CWE-639 (5/5 kaçtı), CWE-22 (5 FP) ve düşük recall görülen JavaScript/Python. Önce bu sınıflara birden fazla bağımsız dosya ve her zafiyet için benzer ama güvenli bir karşı örnek ekle. Aynı dosyanın parçalarını dev/holdout'a bölme; dosya veya depo bazında ayır.
+2. **Güvenli örnekleri de indeksle:** Şu an `code_examples` koleksiyonu esasen açıklı örneklerden oluşuyor. Güvenli karşı örnekleri açıkça `safe` etiketiyle ekleyip prompt'ta “güvenli örnek” olarak tanıt; zafiyetli örnekle karıştırma. Bu, özellikle CWE-22 yanlış alarmlarını değerlendirmek için yararlı.
+3. **Retrieval ayarlarını dev setinde seç:** BM25 ağırlığı, top-k, dil filtresi ve bağlam sınırını yalnız geliştirme kümesinde karşılaştır. Son test kümesini ayar seçerken kullanma.
+4. **Bağlamı alakaya göre sınırla:** Örnek sayısını sabit doldurmak yerine CWE ailesi, dil ve retrieval skoru ile seç; 45.273 prompt tokenını azaltırken F1/recall'ın korunup korunmadığını ölç.
+5. **GPU tekrarı yap:** Varsayılan config sabit kalırken no-RAG ve RAG koşullarını en az üç kez çalıştır; F1/precision/recall ortalaması ve değişkenliğini, retrieval/LLM süresini birlikte kaydet. Mevcut tek paired GPU koşusu performans işareti verir, istatistiksel kesinlik vermez.

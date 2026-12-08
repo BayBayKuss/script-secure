@@ -59,26 +59,23 @@ Tarama adımları:
 1. Dosyalar bulunur, büyük dosyalar örtüşen satır numaralı parçalara bölünür (import satırları her parçaya bağlam olarak eklenir).
 2. **Sink ipuçları:** 134 regex kuralı riskli API çağrılarını (`execute(`, `shell=True`, `unserialize(`, `Runtime.exec` ...) işaretler. Bunlar bulgu **değildir**; LLM'e "bu satırlara özellikle bak" denir.
 3. **Hibrit retrieval:** her riskli satırın çevresi ve parçanın tamamı için yoğun vektör (dense) + BM25 araması yapılır, sonuçlar Reciprocal Rank Fusion ile birleşir. İpucundaki her zayıflık için en benzer açıklı kod örneği seçilir; ayrıca ilgili CWE açıklaması ve OWASP önerisi eklenir.
-4. **LLM analizi:** model akıl yürütme (thinking) modunda kaynak, sink ve doğrulama zincirini izler. Cevabı Ollama'nın yapılandırılmış çıktı (JSON şeması) özelliğiyle verir: CWE, satır, önem, açıklama, exploit örneği, düzeltme ve güven.
+4. **LLM analizi:** model kaynak, sink ve doğrulama zincirini inceler. Cevabı Ollama'nın yapılandırılmış çıktı (JSON şeması) özelliğiyle verir: CWE, satır, önem, açıklama, exploit örneği, düzeltme ve güven.
 5. Parçalar arası tekrarlar elenir. Her bulguya vektör aramayla **benzer gerçek CVE'ler** (CISA KEV işaretiyle) eklenir.
 
-## Donanım ve model seçimi
+## Donanım ve varsayılan modeller
 
-Hedef makine: **RTX 3080 12 GB, 32 GB RAM, Ryzen 5 5600X**, Ollama 0.34.
+Bu klonda test edilen makinede **RTX 4060 Laptop GPU (8 GB VRAM)** var. Varsayılan analiz modeli `qwen2.5-coder:7b`, embedding modeli `bge-m3:latest`; `config.toml` test edilen 8K bağlam ve 2.048 çıktı tokenı sınırlarıyla eşleştirilmiştir. Bu iki model bu bilgisayarda kurulu ve mevcut Chroma indeksinin manifesti BGE-M3 kullanıyor.
 
-| Rol | Model | Neden |
-|---|---|---|
-| **Ana analiz modeli** | `gemma4:12b-it-qat` (7.2 GB, kurulu) | 12 GB VRAM'e bağlamla birlikte tamamen sığıyor, thinking destekli, ~80 token/s, JSON şemasına uyumlu, CWE etiketleri tutarlı. Benchmark sonuçlarına bakın. |
-| Hızlı ön tarama | `qwen2.5-coder:7b` (4.7 GB) | Thinking yok, dosya başına ~5 sn. RAG + ipucu ile F1 0.80, tek başına yalnızca 0.39. Büyük projelerde ilk geçiş için: `scan <klasör> --model qwen2.5-coder:7b` |
-| Alternatif | `qwen3.5:9b` (6.6 GB, kurulu) | F1 0.89 ile gemma4'e yakın ama güvenli kodda çok uzun düşünüyor (~106 sn/dosya). Varsayılan `presence_penalty=1.5` JSON çıktısını bozuyor (VulnScan bunu 0'a çekiyor). |
-| Embedding | `qwen3-embedding:0.6b` (639 MB) | Kodla da eğitilmiş, 32K bağlam, 1024 boyut; `nomic-embed-text`'ten daha iyi kod eşleşmesi. Sorgularda talimat (instruction) formatı kullanılıyor. |
-| Daha büyük (yavaş, CPU offload) | `gemma4:26b` (MoE A4B, ~17 GB) veya `qwen3.6:35b` (MoE A3B, ~23 GB) | 12 GB'a sığmaz ama MoE olduğu için RAM'e taşmayla kabul edilebilir hızda çalışır. İkinci görüş / doğrulama için uygun, indirmek gerekir. |
-| Önerilmez | `deepseek-coder-v2:16b`, `o3-mini:latest` | 2024 modeli, thinking yok. `o3-mini:latest` aslında deepseek-coder-v2'nin kopyası (aynı ID: `63fb193b3a9b`), OpenAI modeli değil. |
+Ollama, desteklenen NVIDIA GPU'yu otomatik kullanır; uygulama koduna ayrıca CUDA ayarı eklemiyoruz. Benchmark sırasında `ollama ps` Qwen 7B için `100% GPU`, `nvidia-smi` yaklaşık 5 GB GPU belleği gösterdi. Kendi makinenizde kontrol etmek için:
 
-Kurulumda öğrenilenler (bunlar `vulnscan/analyzer.py` içinde uygulanıyor):
-- Thinking modellerinde **düşük sıcaklık (0.2) döngüye sokuyor** ("Wait, I should check..." diye tekrar edip 16K token bütçesini bitiriyor). Sıcaklık modelin önerdiği varsayılanda bırakıldı.
-- `presence_penalty > 0` JSON'daki tekrarlayan token'ları (tırnak, süslü parantez) cezalandırıp yapılandırılmış çıktıyı bozuyor, bu yüzden 0'a çekiliyor.
-- Thinking kapatıldığında model 3-4 kat hızlanıyor ama daha az açık buluyor. Bu yüzden thinking varsayılan olarak açık.
+```bash
+ollama ps
+nvidia-smi
+```
+
+`ollama ps` içindeki `PROCESSOR` sütunu modelin CPU/GPU yerleşimini gösterir. `100% GPU`, modelin tamamının GPU'ya yüklendiğini ifade eder; anlık GPU kullanım yüzdesi değildir. Model bu karta sığmadığında Ollama CPU/GPU paylaşımı yapabilir ve tarama yavaşlar. Daha büyük modelleri varsayılan seçmeyin; önce `ollama ps` ve VRAM kullanımını kontrol edin.
+
+Başka bir model denenecekse `config.toml` içinde `llm_model` değiştirilebilir. Embedding modeli değişirse mevcut indeks modeliyle eşleşmesi gerekir; farklı embedding ile `ingest` işlemini yeniden çalıştırın.
 
 ## Veri seti
 
@@ -170,20 +167,20 @@ silip `benchmark/cases/` altına temiz kopyalar ve `benchmark/labels.json` üret
 
 ### Yerel doğrulama: Qwen2.5-Coder 7B (2026-12-08)
 
-Bu klonda aynı **14 dosya / 47 etiketli açık** `qwen2.5-coder:7b` ile, aynı 7 dil ve aynı hints ayarları kullanılarak çalıştırıldı. RAG koşusu tam `knowledge` (5.642 kayıt) ve `code_examples` (657 kayıt) indeksini kullandı; embedding modeli `bge-m3:latest` idi. Geçici benchmark config'inde `num_ctx=8192`, `num_predict=2048`, `think=false`, `seed=42` ayarlandı; repo varsayılan `config.toml` değiştirilmedi.
+Bu klonda aynı **14 dosya / 47 etiketli açık**, yedi dil ve aynı hints ayarlarıyla ölçüldü. Varsayılan `config.toml`, kurulu `qwen2.5-coder:7b` ve indeks manifestindeki `bge-m3:latest` ile eşleşir; `num_ctx=8192`, `num_predict=2048`, `think=false`, `seed=42` kullanır. Test sırasında `ollama ps`, analiz modelinin ve embedding modelinin `100% GPU` kullandığını gösterdi; `nvidia-smi` yaklaşık 6 GB / 8 GB VRAM raporladı.
 
 | Koşul | Precision | Recall | F1 | TP / FP / FN | Güvenli dosyalardaki FP | Süre |
 |---|---:|---:|---:|---:|---:|---:|
-| Qwen2.5-Coder 7B + hints, RAG kapalı | 0.596 | 0.596 | 0.596 | 28 / 19 / 19 | 18 | 24 dk 58 sn |
-| Qwen2.5-Coder 7B + RAG + hints | 0.689 | 0.660 | 0.674 | 31 / 14 / 16 | 11 | 49 dk 52 sn |
+| Qwen 7B + hints, RAG kapalı (GPU) | 0.682 | 0.638 | 0.659 | 30 / 14 / 17 | 13 | 4 dk 14 sn |
+| Qwen 7B + RAG + hints (GPU) | **0.714** | **0.745** | **0.729** | **35 / 14 / 12** | **13** | 4 dk 51 sn |
 
-Bu tek koşuda RAG, bu benchmark'ta yanlış alarmları 19'dan 14'e düşürdü ve 5 FP azalttı; toplam süre yaklaşık iki katına çıktı. Tam benchmark ve sistem için yine de sınırlı bir veri kümesidir; sonuçları gerçek depolara, başka modellere veya ölçülmeyen diller/açık türlerine genellemeyin. Donanım bu klonda RTX 4060 Laptop GPU (8 GB), Ollama 0.18.2 idi. CVE koleksiyonu boş olduğundan bu koşuda CVE eşlemesi kullanılmadı.
+Bu eşleşmiş GPU koşusunda RAG beş ek açığı buldu; toplam ve güvenli dosya yanlış alarm sayısı aynı kaldı. RAG koşusu yaklaşık 37 saniye daha uzun sürdü; prompt tokenları 24.087'den 45.273'e çıktı. Önceki CPU'da çalışan no-RAG tekrarında F1 0.596 ve süre 28 dk 40 sn olmuştu; CPU ve GPU sürelerini doğrudan kıyaslamayın. Model çıktısı donanıma ve çalıştırmaya göre değişebileceğinden tek GPU koşusu da kesin başarı garantisi değildir.
 
-Raporlar `reports/bench_qwen2.5-coder-7b_hints_20261208-034554.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-043552.json` dosyalarındadır; `reports/` Git ve teslim ZIP'i dışında tutulur. Aynı koşulları tekrarlamak için Ollama'da `qwen2.5-coder:7b` ve `bge-m3:latest` kurulu, indeksin BGE-M3 ile oluşturulmuş olması ve yukarıdaki geçici ayarların verilmesi gerekir:
+Son rapor `reports/bench_qwen2.5-coder-7b_hints_20261208-154423.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-155022.json` dosyalarındadır; `reports/` Git ve teslim ZIP'i dışında tutulur. Aynı testleri varsayılan config ile çalıştırmak için `ollama pull` ile iki modeli kurun, indeksi BGE-M3 ile hazırlayın:
 
 ```bash
 python -m vulnscan bench --model qwen2.5-coder:7b --no-rag
-python -m vulnscan bench --model qwen2.5-coder:7b
+python -m vulnscan bench
 ```
 
 ### Önceden alınmış benchmark sonuçları (RTX 3080 12 GB)

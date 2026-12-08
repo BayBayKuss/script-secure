@@ -138,3 +138,15 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Sonucun no-RAG tekrarına göre TP +7 / FP -5 / FN -7, F1 +0,133; ilk RAG koşusuna göre F1 +0,055 ve safe-file FP +2. Eski koşuyla zaman kıyaslamasında GPU kullanımı farklı, ham süre doğrudan hızlanma oranı değildir.
 - Dil kırılımında recall: C# 0,83; Go 0,71; Java 0,67; JavaScript 0,57; PHP 0,88; Python 0,67; Ruby 0,86. CWE-639 beş etiketin beşini de kaçırdı; CWE-22 beş TP yanında beş FP üretti. Tam kırılım `RAG_IMPROVEMENT_REPORT.md` içinde.
 - Doğrulama: `python -m unittest discover -s tests -v` → 18 test başarılı; değişen Python dosyaları `py_compile` ile derlendi, `git diff --check` temiz. Tutorial'a retrieval benchmark kullanımı eklendi.
+
+## 2026-12-08 — GPU varsayılanını doğrulama
+
+- `TP` doğru eşleşen açık bulgusu; `FP` yanlış alarm; `FN` kaçırılan etiketli açık. 14 dosyadaki 47 etiket, 47 bağımsız test programı değildir: yalnızca 7 zafiyetli dosyaya kümelenmiştir; bu nedenle sonuçlar demo/ilk karşılaştırma için yararlı, genelleme için yetersizdir.
+- Depo `config.toml`'ı daha önce bu klonda kurulu olmayan Gemma 12B + Qwen embedding'i seçiyordu ve yerel BGE indeks manifestiyle uyuşmuyordu. Varsayılan, kurulu `qwen2.5-coder:7b` + indeksle eşleşen `bge-m3:latest`, 8192 context, 2048 max output ve think=false olarak düzeltildi.
+- `python -m vulnscan doctor`: analiz modeli ve embedding modeli kurulu; knowledge/code_examples indeks sayıları ve BGE manifesti eşleşiyor. CVE koleksiyonu boş ve temel tarama için opsiyonel. Doctor komutunun bunu hata saydığı görüldü; `OPTIONAL` durumuna çekildi ve artık core RAG hazırken exit 0 veriyor.
+- GPU doğrulaması: no-RAG benchmark sırasında `ollama ps` Qwen için `100% GPU`; `nvidia-smi` yaklaşık 5,1 GB / 8 GB. RAG araması sırasında hem Qwen hem BGE `100% GPU`; VRAM yaklaşık 6,0 GB / 8 GB. GPU'da özel ayar gerekmedi; Ollama otomatik offload ediyor.
+- Varsayılan config ile no-RAG GPU benchmark: 254,4 sn; TP/FP/FN 30/14/17; F1 0,659; safe-file FP 13; prompt 24.087 token.
+- Varsayılan config ile RAG GPU tekrar benchmark: 291,1 sn; TP/FP/FN 35/14/12; F1 0,729; safe-file FP 13; retrieval/LLM 7,2/283,8 sn; prompt 45.273 token; 14 chunk; truncation/error yok. Önceki RAG GPU çalışması aynı TP/FP/FN değerlerini verdi (351 sn), kalite sayımları tekrarlandı.
+- Paired GPU karşılaştırması: RAG +5 TP, aynı toplam FP, -5 FN; F1 +0,070; yaklaşık 36,7 sn daha yavaş. Prompt yaklaşık 88% büyüdü. Bu tek pair kesin istatistik değildir; sonuçları doğrulamak için 3–5 tekrar ve bağımsız geniş test seti gerekir.
+- README ve RAG raporuna GPU doğrulaması, yeni default config ve CPU/GPU ölçüm ayrımı eklendi. Sonraki çalışma önerileri: daha büyük dosya/depo bazlı holdout; safe counterexample indeksleme; CWE-639 ve CWE-22 odaklı veriyi/hintleri geliştirme; dev setinde retrieval parametrelerini seçip holdout'u ayarlara dokunmadan ölçme; her koşulu en az üç GPU tekrarıyla raporlama.
+- Değişiklik sonrası kontrol: `python -m vulnscan doctor` exit 0; 18 unit test, py_compile ve `git diff --check` geçti. `rag.zip` config, CLI ve güncel raporlarla tekrar paketlenip doğrulanacak.

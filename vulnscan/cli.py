@@ -54,8 +54,11 @@ def cmd_doctor(args, cfg, con: Console) -> int:
     manifest = store.manifest()
     for name in COLLECTIONS:
         count = store.count(name)
-        ok &= count > 0
-        con.print(f"[{'green' if count else 'yellow'}]{'OK' if count else 'EMPTY'}[/] vector collection {name}: {count}")
+        required = name in ("knowledge", "code_examples")
+        ok &= count > 0 or not required
+        label = "OK" if count else ("EMPTY" if required else "OPTIONAL")
+        con.print(f"[{'green' if count else ('yellow' if required else 'blue')}]{label}[/] "
+                  f"vector collection {name}: {count}")
     if manifest and manifest.get("embed_model") != cfg["ollama"]["embed_model"]:
         ok = False
         con.print(f"[red]MISMATCH[/] index built with {manifest.get('embed_model')} - re-run `ingest`")
