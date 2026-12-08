@@ -147,14 +147,14 @@ Küçük profil bağlam karakterini %46, prompt tokenını %23 azalttı; recall 
 
 Aynı 10 holdout dosyası, final profili (`top_k_examples=2`, `top_k_knowledge=2`, `max_context_chars=9000`, `temperature=0.0`), aynı model (`qwen2.5-coder:7b`), BGE-M3 indeksi ve üç eşleşmiş seed (42/43/44) üzerinde hints açıkken RAG'li ve RAG'siz çalıştırıldı. Ollama `ollama ps` her analiz/embedding modelini `100% GPU` gösterdi; VRAM kullanımı yaklaşık 6 GB / 8 GB idi. RAG'siz ölçümde `context_chars=0` olması beklenir.
 
-| Koşul | Precision ort. ± std | Recall ort. ± std | F1 ort. ± std | TP / FP / FN (ort.) | Güvenli dosya FP (ort.) | Süre ort. |
+| Koşul | Precision ort. ± std | Recall ort. ± std | F1 ort. ± std | TP / FP / FN (ort.) | Güvenli dosya FP (ort.) | Süre ort. ± std |
 |---|---:|---:|---:|---:|---:|---:|
 | Hints, RAG yok | 0,800 ± 0,000 | 0,800 ± 0,000 | 0,800 ± 0,000 | 4 / 1 / 1 | 0 | 27,5 ± 0,3 sn |
 | Hints + RAG | 0,800 ± 0,000 | 0,800 ± 0,000 | 0,800 ± 0,000 | 4 / 1 / 1 | 0 | 33,7 ± 0,5 sn |
 
 Bu küçük holdout'ta RAG, beş zafiyetin dördünü her koşuda buldu; RAG'siz koşu da aynı dört etiketi buldu. Final profilde precision/recall/F1 aynı kaldı; RAG ortalama süreyi 6,2 saniye artırdı. Burada uçtan uca kalite artışı gözlenmedi, fakat önceki geniş bağlam profilinde görülen yanlış alarm artışı final profilde yok. Kaçırılan açık üç koşuda da C# CWE-639 örneğiydi. Bu bulgu, IDOR için doğrudan sahiplik kontrolü muhakemesi ve daha çeşitli framework örnekleri gerektiğini gösteriyor.
 
-Küçük örneklem nedeniyle ± değerler n=3 için popülasyon standart sapmasıdır; güven aralığı/istatistiksel anlamlılık iddiası değildir. `temperature=0.0` ve `think=false` altında seed değişse de çıktılar aynı kaldı; sıfır metrik sapması model genelleme değişkenliğini değil, bu dar testin tekrarlanabilirliğini gösteriyor. Holdout daha önce eski bağlam profiliyle de incelendiği için final profil sonucu kör, bağımsız holdout değerlendirmesi değildir. Tam raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-*.json` altında yerel olarak tutuldu ve Git/zip'e alınmadı.
+± değerler n=3 için popülasyon standart sapmasıdır. Süre varyansı no-RAG için 0,082 sn²; RAG için 0,202 sn² oldu. Precision/recall/F1 varyansı bu tekrar kümesinde 0'dır. Bunlar güven aralığı/istatistiksel anlamlılık iddiası değildir. `temperature=0.0` ve `think=false` altında seed değişse de çıktılar aynı kaldı; sıfır metrik varyansı model genelleme değişkenliğini değil, bu dar testin tekrarlanabilirliğini gösteriyor. Holdout daha önce eski bağlam profiliyle de incelendiği için final profil sonucu kör, bağımsız holdout değerlendirmesi değildir. Tam raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-*.json` altında yerel olarak tutuldu ve Git/zip'e alınmadı.
 
 ### GPU / CPU durumu
 
