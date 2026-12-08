@@ -204,7 +204,7 @@ Ardından lokal LLM ile tam tarama yapın:
 python -m vulnscan scan benchmark/src/python/shop_api.py --lang tr
 ```
 
-Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Modelin bulguları değişebilir; önemli olan `context` adımında getirilen örnekleri/kaynakları ve `scan` adımında üretilen raporu gösterebilmektir. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
+Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Bu klonda doğrulanmış örnek çalıştırma beş bulgu verdi (CWE-89, CWE-639, CWE-78, CWE-502, CWE-918); model sürümü/ayarları değişince bulgular da değişebilir. Sunumda `context` adımında getirilen örnekleri/kaynakları ve `scan` adımında üretilen raporu gösterin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
 
 ## 9. Tam veri setini ve tüm RAG koleksiyonlarını hazırlama
 

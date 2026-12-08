@@ -164,3 +164,13 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - GPU kontrolü: scan sırasında `ollama ps` Qwen/BGE `100% GPU`, RTX 4060 Laptop VRAM yaklaşık 6/8 GB. Sistem CPU'ya sabitli değil; GPU offload otomatik çalışıyor.
 - Docs: README split komutları ve güncel kapsam; WSL tutorial retrieval+end-to-end split komutları; `RAG_IMPROVEMENT_REPORT.md` ölçüm, sınırlama ve sonraki işleri içeriyor.
 - Doğrulama: 23 unit test başarılı; `doctor` exit 0, embedding model/manifest eşleşiyor, `code_examples=765`. Config/rapor değişikliklerinden sonra `rag.zip` yeniden üretildi ve `unzip -t` hatasız tamamlandı.
+
+## 2026-12-08 — Yeni holdout v2, C# IDOR ve sunum akışı
+
+- Split yenilendi: önceki v1 dosyaları dev'de (30 dosya, 55 açık etiketi, 15 güvenli); taze holdout v2'de 25 açık/güvenli çift (50 dosya), CWE-22/78/79/89/639 başına 5 ayrı açık örneği var. Toplam 80 dosya, 80 zafiyet etiketi, 40 güvenli dosya ve 7 dil. Yeni holdout çiftleri repo kaynaklı değil, kontrollü yazılmış fixture kodlarıdır; gerçek depo genellemesi için sonraki aşamada başka depolardan veri gerekir.
+- C# IDOR inceleme ipucu `FindAsync(id)` / `FindById(id)` eklendi. Güvenli sahiplik filtreli lambda için ipucu üretilmediğine dair unit test yazıldı. Dev taraması `--split dev --only csharp/idor_`: 2 dosya/1 etiket, TP/FP/FN=1/0/0.
+- Retrieval v2 (dev 55 sorgu): BM25 R@1/3/5 0,709/0,836/0,836 MRR 0,772; RRF BM25 4x 0,691/0,800/0,836 MRR 0,761. Bu nedenle dev'de seçilen 4x ağırlık korundu. Holdout v2 (25 sorgu): BM25 MRR 0,864; RRF 4x MRR 0,799. Holdout'a bakarak parametre değiştirilmedi.
+- Yeni holdout v2 üzerinde final config ile üç eşleşmiş GPU tekrarı (seed42/43/44) tamamlandı. RAG her tekrarda 23/8/2 (TP/FP/FN), F1 0,821, recall 0,920 verdi; no-RAG 24/6/1, F1 0,873, recall 0,960 verdi. Ortalama süre RAG 208,2 sn (pop sd 10,2, varyans 104,20 sn²), no-RAG 168,2 sn (sd 3,2, varyans 10,50 sn²). RAG toplam FP'yi +2, FN'yi +1 artırdı, yaklaşık 40 sn daha yavaştı. CWE-639 recall RAG 3/5, no-RAG 4/5; Go IDOR iki koşulda, PHP IDOR RAG koşulunda kaçtı. Holdout'a göre kural değiştirilmedi; ileride bu diller için yeni dev örnekleriyle çalışılmalı. Tam çıktılar ignored `reports/` altında.
+- Demo doğrulandı: `context benchmark/src/python/shop_api.py --lang tr` güvenli/açıklı retrieval örnekleri ve CWE bilgisini verdi; `scan ...` 5 bulgu üretti ve Markdown/JSON/SARIF raporu yazdı. Kaynak kod çalıştırılmadı.
+- Geliştirme kontrolleri: 24 unit test başarılı. Split testleri 50 holdout dosya, 25 safe dosya ve her hedef CWE için 5 etiket doğruluyor.
+- README, HOW_TO tutorial, RAG raporu ve bu çalışma kaydı yeni split ve gerçek ölçümle güncellendi; `rag.zip` ve GitHub push son teslim adımında yenilenecek.

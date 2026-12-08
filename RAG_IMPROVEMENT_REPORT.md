@@ -108,11 +108,11 @@ Bu maddeler önceki ölçümden sonra önerilmişti. Gerçekleştirilen işler, 
 4. **Bağlamı alakaya göre sınırla:** Örnek sayısını sabit doldurmak yerine CWE ailesi, dil ve retrieval skoru ile seç; 45.273 prompt tokenını azaltırken F1/recall'ın korunup korunmadığını ölç.
 5. **GPU tekrarı yap:** Varsayılan config sabit kalırken no-RAG ve RAG koşullarını en az üç kez çalıştır; F1/precision/recall ortalaması ve değişkenliğini, retrieval/LLM süresini birlikte kaydet. Mevcut tek paired GPU koşusu performans işareti verir, istatistiksel kesinlik vermez.
 
-## 8. Dosya bazlı holdout, güvenli karşı örnekler ve tekrar koşuları
+## 8. İlk dosya bazlı holdout (v1; güncel durum §9'da)
 
 ### Veri ayrımı ve örneklerin indeksi
 
-`benchmark/splits.json`, dosyaları bütünüyle `dev` ve `holdout` olarak ayırır. Eski 14 benchmark dosyası ve yeni geliştirme örnekleri dev'de; tuning sırasında kullanılmayan yeni örnekler holdout'tadır. Şu anki kapsam 30 dosya / 55 açık etiketi / 7 dil: dev 20 dosya (50 etiket, 10 güvenli dosya), holdout 10 dosya (5 etiket, 5 güvenli dosya). Holdout yalnızca beş zafiyet etiketi içerdiğinden, buradaki oranlar istatistiksel genelleme iddiası taşımaz.
+Bu, ilk split'in tarihsel kaydıdır: eski 14 benchmark dosyası ve üç yeni geliştirme çifti dev'de; beş yeni çift holdout'taydı. O anki toplam kapsam 30 dosya / 55 açık etiketi / 7 dil (dev 20 dosya/50 etiket, holdout 10 dosya/5 etiket) idi. Bu holdout daha sonra incelendi ve dev'e taşındı; güncel taze holdout v2 §9'da tanımlıdır.
 
 Curated kod çiftlerinde 108 güvenli `fixed_code` örneği ayrı `safe` türünde belge olarak embedding indeksine eklendi. Kod örneği koleksiyonu 657'den 765 belgeye çıktı. Kaynağı doğrulanmış sabit düzeltme bulunmayan CWE örneklerinden yapay güvenli örnek üretilmedi. Retriever CWE ailesine göre eşleşen güvenli/açık çifti varsa ikisini de bağlama koyuyor; prompt açıkça “Secure counterexample” ve “Known vulnerable example” diye ayırıyor.
 
@@ -143,7 +143,7 @@ Kontrollü karşılaştırmada aynı dev seti, model, seed (42), `temperature=0.
 
 Küçük profil bağlam karakterini %46, prompt tokenını %23 azalttı; recall aynı kaldı, precision ve F1 yükseldi. Bu tek eşleşmiş dev deneyi kalite korunumu için önceki kıyaslardan daha güçlü kanıt sağlıyor. Bu nedenle `config.toml` varsayılanı 2/2/9.000 ve `temperature=0.0` yapıldı; sabit sıcaklık Qwen 2.5 Coder'ın GPU benchmark sonuçlarını tekrar etmeyi kolaylaştırıyor (`think=false`). Süre farkı yalnız bir çalışma olduğundan hız kazanımı kesin performans iddiası değildir.
 
-### Eşleşmiş holdout taramaları — RTX 4060 Laptop GPU
+### Eşleşmiş holdout v1 taramaları — RTX 4060 Laptop GPU (tarihsel)
 
 Aynı 10 holdout dosyası, final profili (`top_k_examples=2`, `top_k_knowledge=2`, `max_context_chars=9000`, `temperature=0.0`), aynı model (`qwen2.5-coder:7b`), BGE-M3 indeksi ve üç eşleşmiş seed (42/43/44) üzerinde hints açıkken RAG'li ve RAG'siz çalıştırıldı. Ollama `ollama ps` her analiz/embedding modelini `100% GPU` gösterdi; VRAM kullanımı yaklaşık 6 GB / 8 GB idi. RAG'siz ölçümde `context_chars=0` olması beklenir.
 
@@ -167,3 +167,63 @@ Sistem CPU'ya sabitlenmiş değil. Ollama modeli otomatik olarak GPU'ya offload 
 3. Context bütçesini ve retrieval ağırlıklarını yalnız dev'de tekrar seçin; tek denemeyle varsayılan değiştirmeyin.
 4. Bu holdout daha önce incelendiği için yeni, daha büyük ve dokunulmamış test reposu ayırın; orada en az 5 eşleşmiş GPU tekrarı ve per-CWE metrikleri raporlayın.
 5. Bu haliyle proje ölçüm/öğrenme prototipidir; gerçek CI'da tek başına güvenlik kapısı olarak kullanılmamalıdır.
+
+## 9. Yeni holdout v2, C# IDOR ve demo doğrulaması
+
+### Güncel test ayrımı ve etiket kapsamı
+
+`benchmark/splits.json` artık 30 dev dosyası (55 açık etiketi, 15 güvenli dosya) ile 50 yeni holdout dosyasını (25 açık ve 25 güvenli) ayırıyor; toplam 80 dosya / 80 açık etiketi / 7 dil var. Eski holdout v1 örnekleri artık dev'de. Holdout v2'de CWE-22, CWE-78, CWE-79, CWE-89 ve CWE-639'un her birinden farklı dillerde beşer zafiyetli dosya ve beşer güvenli karşı örnek bulunuyor. Dosyalar birbirinden ayrı; `tests/test_rag_improvements.py` split'lerin kesişmediğini, holdout dosya/etiket sayılarını ve CWE başına beş etiket bulunduğunu doğruluyor.
+
+Holdout v2 kodları proje içinde kontrollü hazırlanmış, yeni fixture'lardır; farklı gerçek GitHub depolarından çekilmiş örnekler değildir. Böylece dosya bazlı bağımsız bir ayrım elde edildi, fakat framework ve depo genellemesi hâlâ test edilmedi. Sonraki güçlü ölçüm bu setten ayrı, farklı gerçek depolardan etiketlenmiş yeni bir holdout gerektirir.
+
+### C# IDOR geliştirmesi (yalnız dev'de)
+
+C# `FindAsync(id)` / `FindById(id)` türü nesne lookup'larına, sahiplik/tenant kontrolünün çevre kodda incelenmesini isteyen CWE-639 ipucu eklendi. Lambda içinde `Id == id && OwnerId == userId` kontrolü yapan sorgu bu ipucunu almıyor. `python -m vulnscan bench --split dev --only csharp/idor_` iki dev dosyasında bir açık etiketi ölçtü: TP/FP/FN 1/0/0, recall 1,00, süre 16,4 sn. Bu küçük dev örneği kuralın hedef satırdaki faydasını doğruluyor; tek başına C# genel başarısını kanıtlamıyor.
+
+### Retrieval ölçümü: 55 dev ve 25 yeni holdout sorgusu
+
+BM25 4x ağırlığı dev'de en iyi hibrit MRR'yi vermeye devam etti. Yeni holdout'ta saf BM25, RRF'den daha iyi sıraladı. Ağırlık holdout'a bakarak değiştirilmedi.
+
+| Split / arama | Sorgu | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---:|---:|---:|---:|---:|
+| Dev — BM25 | 55 | 0,709 | 0,836 | 0,836 | 0,772 |
+| Dev — RRF, BM25 4x | 55 | 0,691 | 0,800 | 0,836 | 0,761 |
+| Holdout v2 — BM25 | 25 | 0,840 | 0,880 | 0,880 | 0,864 |
+| Holdout v2 — RRF, BM25 4x | 25 | 0,760 | 0,800 | 0,800 | 0,799 |
+
+Bu fark önemli: dev'de seçilen hibrit yöntem, taze holdout'ta en iyi retrieval yöntemi olmadı. Ancak sonuçtan sonra holdout'a göre ayar seçmedik. Tekrarlanabilir retrieval raporları yerel `reports/retrieval_dev_v2.json` ve `reports/retrieval_holdout_v2.json` dosyalarındadır.
+
+### Eşleşmiş tam tarama: üç GPU tekrarı
+
+Aynı 50 holdout v2 dosyası, final config (`qwen2.5-coder:7b`, `bge-m3:latest`, 2 örnek/2 bilgi/9.000 karakter, sıcaklık 0, `think=false`) ve hints açıkken üç seed (42/43/44) ile RAG/no-RAG tarandı. Qwen ve BGE benchmark sırasında Ollama'da `100% GPU` kullandı; VRAM yaklaşık 6 GB / 8 GB idi. Her çalışmada hata/truncation yoktu.
+
+| Koşul | Precision ort. ± std | Recall ort. ± std | F1 ort. ± std | TP / FP / FN (ort.) | Güvenli dosya FP | Süre ort. ± std | Süre varyansı |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Hints, RAG yok | 0,800 ± 0,000 | 0,960 ± 0,000 | 0,873 ± 0,000 | 24 / 6 / 1 | 5 | 168,2 ± 3,2 sn | 10,50 sn² |
+| Hints + RAG | 0,742 ± 0,000 | 0,920 ± 0,000 | 0,821 ± 0,000 | 23 / 8 / 2 | 7 | 208,2 ± 10,2 sn | 104,20 sn² |
+
+Bu holdout'ta RAG'siz tarama RAG'a göre 1 fazla açık buldu, 2 daha az yanlış alarm üretti ve F1'i 0,052 daha yüksek oldu. RAG ortalama süreyi yaklaşık 40 saniye artırdı. RAG bağlamı promptu ortalama 64.585 token / 134.818 karaktere çıkardı; no-RAG 34.711 prompt tokenı kullandı. Bu veri üzerinde RAG uçtan uca taramayı iyileştirmedi.
+
+| CWE | RAG TP / FP / FN | RAG'siz TP / FP / FN |
+|---|---:|---:|
+| CWE-22 path traversal | 5 / 0 / 0 | 5 / 2 / 0 |
+| CWE-78 command injection | 5 / 4 / 0 | 5 / 3 / 0 |
+| CWE-79 XSS | 5 / 0 / 0 | 5 / 0 / 0 |
+| CWE-89 SQL injection | 5 / 2 / 0 | 5 / 1 / 0 |
+| CWE-639 IDOR | 3 / 1 / 2 | 4 / 0 / 1 |
+| Diğer | 0 / 1 / 0 (CWE-601) | 0 / 0 / 0 |
+
+RAG'ın doğruluk sorunu en belirgin şekilde IDOR'da kaldı: 5 örneğin 3'ünü buldu; RAG'siz koşul 4'ünü buldu. Her iki koşul da Go IDOR'u kaçırdı; RAG ayrıca PHP IDOR'u kaçırdı. C# IDOR dev örneğindeki ipucunun tutması, farklı dillerdeki IDOR muhakemesinin çözüldüğü anlamına gelmiyor. Bu CWE için daha fazla framework/dev örneği ve sahiplik kontrolü yakın-miss testleri gerekiyor. Bu holdout sonuçlarını gördükten sonra Go/PHP kurallarını bu sete göre değiştirmedik; bunları iyileştirmek için yeni dev örnekleri eklenmeli.
+
+n=3 için standart sapmalar ve süre varyansları popülasyon hesabıdır; güven aralığı veya anlamlılık testi değildir. Sıcaklık 0 ve seed değişse de aynı kalite çıktıları elde edildi; sıfır metrik sapması bu sabit decoding koşulunun tekrarlanabilirliğini gösteriyor, veri çeşitliliğini değil. Holdout v2 sentetik fixture'lardan oluştuğundan sonuçlar gerçek depo taramalarına genellenemez. Ham raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-21*.json` adıyla yerel `reports/` altındadır ve teslim arşivine konmaz.
+
+### Demo akışı doğrulandı
+
+Bu güvenli gösterim akışı gerçek CLI ile çalıştırıldı; kaynak örnekler yürütülmez, tarayıcı yalnızca metin dosyasını okur:
+
+```bash
+python -m vulnscan context benchmark/src/python/shop_api.py --lang tr
+python -m vulnscan scan benchmark/src/python/shop_api.py --lang tr
+```
+
+`context` çıktısı riskli satır ipuçlarını, CWE-89 için güvenli/açıklı karşı örnekleri ve CWE bilgilerini gösterdi. `scan` çıktısı 5 bulgu ve Markdown/JSON/SARIF raporları üretti. Bu bir demo örneğidir; 5 bulgu, dosyadaki tüm benchmark etiketlerinin bulunduğu anlamına gelmez.

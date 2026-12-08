@@ -2,6 +2,8 @@ import unittest
 
 from vulnscan.evaluate import select_split
 from vulnscan.ingest import example_doc
+from vulnscan.markers import strip_markers
+from vulnscan.config import resolve
 
 
 class SafeExampleIndexTests(unittest.TestCase):
@@ -28,11 +30,31 @@ class SplitTests(unittest.TestCase):
     def test_selects_whole_file_membership(self):
         cfg = {"bench": {"splits": "benchmark/splits.json"}}
         import json
-        from vulnscan.config import resolve
         manifest = json.loads(resolve(cfg["bench"]["splits"]).read_text())
         labels = {name: [] for files in manifest.values() for name in files}
         self.assertEqual(set(select_split(cfg, labels, "dev")), set(manifest["dev"]))
         self.assertEqual(set(select_split(cfg, labels, "holdout")), set(manifest["holdout"]))
+
+    def test_fresh_holdout_has_five_vulnerable_and_safe_pairs_per_target_cwe(self):
+        import json
+        manifest = json.loads(resolve("benchmark/splits.json").read_text())
+        dev, holdout = set(manifest["dev"]), set(manifest["holdout"])
+        self.assertFalse(dev & holdout)
+        self.assertEqual(len(holdout), 50)
+        counts = {}
+        safe_files = 0
+        for rel in holdout:
+            text = (resolve("benchmark/src") / rel).read_text(encoding="utf-8")
+            _, markers = strip_markers(text)
+            labels = [cwe for _, cwes in markers for cwe in cwes]
+            if not labels:
+                safe_files += 1
+            for cwe in labels:
+                counts[cwe] = counts.get(cwe, 0) + 1
+        self.assertEqual(safe_files, 25)
+        self.assertEqual({cwe: counts.get(cwe, 0) for cwe in
+                          ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")},
+                         {cwe: 5 for cwe in ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")})
 
     def test_unknown_split_file_is_rejected(self):
         cfg = {"bench": {"splits": "benchmark/splits.json"}}

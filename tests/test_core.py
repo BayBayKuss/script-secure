@@ -72,6 +72,11 @@ class HintTests(unittest.TestCase):
             "row = db.execute('SELECT id FROM invoices WHERE id = ?', (invoice_id,))", "python"))
         self.assertNotIn("CWE-639", self.cwes(
             "row = db.execute('SELECT id FROM invoices WHERE id = ? AND user_id = ?', (invoice_id, uid))", "python"))
+        self.assertIn("CWE-639", self.cwes(
+            "var document = await _db.Documents.FindAsync(id);", "csharp"))
+        self.assertNotIn("CWE-639", self.cwes(
+            "var document = await _db.Documents.SingleOrDefaultAsync(d => d.Id == id && d.OwnerId == userId);",
+            "csharp"))
 
     def test_comment_lines_are_skipped(self):
         self.assertEqual(self.cwes("// eval(userInput)", "javascript"), set())

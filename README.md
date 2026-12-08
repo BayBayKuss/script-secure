@@ -156,10 +156,10 @@ Ollama gerektirmeyen birim testleri (işaretler, JSON kurtarma, ipuçları, puan
 
 ## Benchmark
 
-`benchmark/src/` içinde 7 dilde, aynı işi yapan **açıklı** ve **güvenli** gerçekçi backend dosyaları var
-(55 etiketli açık). Etiketler `// VULN:CWE-89` gibi satır sonu işaretleri. `bench` komutu bu işaretleri
+`benchmark/src/` içinde 7 dilde, aynı işi yapan **açıklı** ve **güvenli** backend test dosyaları var
+(80 dosya, 80 etiketli açık). Etiketler `// VULN:CWE-89` gibi satır sonu işaretleri. `bench` komutu bu işaretleri
 silip `benchmark/cases/` altına temiz kopyalar ve `benchmark/labels.json` üretir. `benchmark/splits.json`
-dosya bazlı `dev` ve `holdout` bölümlerini tanımlar; retrieval/bağlam ayarı için dev, son değerlendirme için holdout kullanılır.
+dosya bazlı `dev` ve `holdout` bölümlerini tanımlar: dev 30 dosya/55 açık etiketi, holdout v2 50 dosya/25 açık etiketi ve 25 güvenli örnek içerir. Retrieval/bağlam ayarı için dev, son değerlendirme için holdout kullanılır. Holdout örnekleri kontrollü ve bağımsız yazılmış fixture'lardır; farklı gerçek depolardan alınmış kod değildir.
 
 - Bir bulgu, doğru satırın ±4 satır yakınındaysa ve **aynı CWE ailesindeyse** doğru pozitif sayılır (`vulnscan/cwe_groups.py`; örneğin CWE-77 ile CWE-78 aynı aile).
 - **Güvenli dosyalardaki her bulgu yanlış pozitiftir.** Bu dosyalar ipucu regex'lerini bilerek tetikleyen "neredeyse açık" kalıplar içerir: allow-list'li `ORDER BY`, `escapeHtml`'li `res.send`, güvenli ayarlanmış `DocumentBuilderFactory` gibi.
@@ -179,7 +179,7 @@ Bu eşleşmiş GPU koşusunda RAG beş ek açığı buldu; toplam ve güvenli do
 
 Son rapor `reports/bench_qwen2.5-coder-7b_hints_20261208-154423.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-155022.json` dosyalarındadır; `reports/` Git ve teslim ZIP'i dışında tutulur. Aynı testleri varsayılan config ile çalıştırmak için `ollama pull` ile iki modeli kurun, indeksi BGE-M3 ile hazırlayın:
 
-Bu tablo önceki 14 dosyalık ölçümdür. Güncel 30 dosyalık dev/holdout ayrımı ve 3 eşleşmiş GPU tekrarı için [RAG iyileştirme raporunun §8 bölümüne](RAG_IMPROVEMENT_REPORT.md#8-dosya-bazlı-holdout-güvenli-karşı-örnekler-ve-tekrar-koşuları) bakın. Beş açık etiketli holdout küçük bir pilot ölçümdür; bu ölçümde RAG, RAG'siz taramaya göre daha iyi çıkmamıştır.
+Bu tablo önceki 14 dosyalık ölçümdür. Güncel 30 dosyalık dev, yeni 50 dosyalık holdout ve üç eşleşmiş GPU tekrarı için [RAG iyileştirme raporunun §9 bölümüne](RAG_IMPROVEMENT_REPORT.md#9-yeni-holdout-v2-c-idor-ve-demo-doğrulaması) bakın. Yeni holdout beş CWE'den beşer açık etiketi içeriyor; bu kontrollü fixture seti genel ürün başarısı iddiası için yine sınırlıdır.
 
 ```bash
 python -m vulnscan bench --model qwen2.5-coder:7b --no-rag
