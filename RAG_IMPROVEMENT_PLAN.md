@@ -4,11 +4,13 @@ Bu belge, VulnScan'in RAG'li kod güvenliği taramasını sistematik biçimde iy
 
 ## Uygulama durumu
 
-Bu plan uygulanıyor; tamamlanmış sayılmamalıdır. İlk uygulama turunda benchmark manifesti ve split denetleyicisi eklendi, bir exact-copy dev/holdout sızıntısı bulunup dev örneği değiştirildi, benchmark raporlarına config/corpus/manifest hash'leri eklendi ve per-chunk retrieval trace özelliği geliştirildi. OWASP BenchmarkJava yerelde `data/external/` altında, GPL-2.0 kaynak kodu yeniden dağıtılmadan kullanılmak üzere checkout edildi; dört CWE'den dengeli geliştirme örnekleri için dosya-seviyesi adapter eklendi. 200 vakalık koşu aşırı uzun sürdüğü için rapor oluşturmadan durduruldu. Eşleşmiş 40 vakalık pilot tamamlandı: no-RAG F1 0,593; RAG F1 0,560 (dosya seviyesi, 5'er örnek/CWE/etiket); RAG iki FP azalttı ama iki TP kaybetti ve prompt tokenını yaklaşık %31 artırdı. Bu küçük pilot RAG iyileşmesi göstermedi ve genelleme kanıtı değildir.
+Bu plan uygulanıyor; tamamlanmış sayılmamalıdır. İlk uygulama turunda benchmark manifesti ve split denetleyicisi eklendi, bir exact-copy dev/holdout sızıntısı bulunup dev örneği değiştirildi, benchmark raporlarına config/corpus/manifest hash'leri eklendi ve per-chunk retrieval trace özelliği geliştirildi. OWASP BenchmarkJava yerelde `data/external/` altında, GPL-2.0 kaynak kodu yeniden dağıtılmadan kullanılmak üzere checkout edildi; dört CWE'den dengeli geliştirme örnekleri için dosya-seviyesi adapter eklendi. 200 vakalık koşu aşırı uzun sürdüğü için rapor oluşturmadan durduruldu. Eşleşmiş ilk 40-vaka pilotunda no-RAG F1 0,593, eski RAG politikası F1 0,560 verdi. Trace alakasız knowledge'ın ipucusuz chunk'lara eklendiğini gösterince `knowledge_without_hints=false` varsayılanı kondu; aynı 40 dosyada yeni RAG koşusu no-RAG sayımlarıyla tamamen aynı sonucu verdi (F1 0,593). Böylece gözlenen regresyon giderildi, ancak RAG kazancı gösterilmedi. Tüm sonuçlar küçük, tek Java dataset'ine ait geliştirme ölçümüdür.
+
+İlk retrieval trace, ipucu olmayan OWASP Java chunk'larında code-example retrieval yapılmadığını ancak ilgisiz genel knowledge belgelerinin (ör. CWE-79 XSS) eklendiğini gösterdi. `knowledge_without_hints=false` ve `knowledge_semantic_fallback=false` ile temelsiz bağlam kapatıldı. Güncel Java hint'i ve pair fallback ile 10 CWE-22 dosyalık koşuda ve ardından aynı 40 dosyalık tam koşuda RAG/no-RAG metrikleri eşit kaldı. Son 40 dosyalık ölçümde her iki koşul TP/FP/FN=18/19/2, F1=0,632; RAG 76.539 prompt tokenı ve 66.506 context karakteri kullandı (no-RAG 62.852 token), süreler 312,0 ve 234,5 sn idi. Trace'te 17 hint'li chunk'ın tümünde safe/vulnerable pair var; 23 hint'siz chunk bağlamsız kaldı. Pair kapsamı düzeldi ama uçtan uca skor artmadı; RAG bu ölçümde daha fazla token ve tek koşuda daha uzun süre kullandı. Ayrıntı ve sınırlamalar [rapor §11](RAG_IMPROVEMENT_REPORT.md#11-owasp-benchmarkjava-dosya-seviyesi-geliştirme-pilotu) son alt bölümündedir.
 
 Ön testte `python/notes_api_safe.py` için RAG'siz tarama 0 FP üretirken, mevcut RAG ve `safe_only` varyantı üçer FP üretti; örnek sayısını/top-k değerini artırmak da bu dosyada FP'yi azaltmadı. Bu nedenle `safe_only` varsayılan yapılmadı ve mevcut `paired` davranışı korundu. Bu tek dosya tanılaması RAG'in genel olarak kötü olduğunu kanıtlamaz; fakat RAG'in güvenli bağlamı modele doğru kullandırıp kullandırmadığını tam dev setinde ablation ile ölçmeyi öncelikli hale getirir.
 
-Önemli açık: 80 yerel fixture'ın marker/hash/split kontrolleri geçiyor ama metadata'nın framework, source/sink, mitigation ve upstream köken alanları henüz insan tarafından doğrulanmadı. Manifest bu yüzden `needs_manual_review` ve `source_group_verified=false` uyarıları veriyor; mevcut split'in bağımsız upstream kaynak grubu garantisi yok. Bu uyarı giderilmeden source-level leakage kapısı tamamlandı sayılamaz.
+Manifestteki 50 `holdout_v2` dosyası (25 açık/güvenli çift) CWE marker'ı, source/sink akışı, güvenli karşı örnekteki kontrol, pair membership ve kullanılan API/framework ipuçlarına göre elle incelendi. Bunlar ekipçe yazılmış sentetik fixture olarak `MIT` repo lisansı ve eklendikleri commit ile kaynaklandırıldı. Eski dev'deki 30 dosyanın metadata/provenance incelemesi sürüyor. Bu nedenle validator `30 of 80` kayıt için uyarı veriyor. Holdout çiftlerinin kendi pair grupları doğrulansa da legacy dev kayıtlarının kaynağı bilinmiyor; bütün split için upstream source-group bağımsızlığı kanıtlanmış değil.
 
 ## 1. Proje durumu ve hedef
 
@@ -171,7 +173,7 @@ Sırayı şu şekilde uygulayın; her hücrede kod, etiket, model ve seed sabit 
 | 2 | RAG kaynağı | yalnız code examples; yalnız knowledge; ikisi birlikte | Hangi koleksiyon gerçekten uçtan uca katkı sağlıyor? |
 | 3 | Retriever | BM25; dense; mevcut hybrid/RRF | Retrieval nDCG/recall + end-to-end sonuç |
 | 4 | Filtreleme | dil ailesi; exact CWE/family; framework varsa framework | Cross-language faydası hangi durumda kayboluyor? |
-| 5 | Örnek stratejisi | vulnerable-only; safe-only; pair; top-1 pair | FP ve FN değişimi, context maliyeti |
+| 5 | Örnek stratejisi | vulnerable-only; safe-only; pair; top-1 pair | FP ve FN değişimi, context maliyeti; fusion eşlerden birini bulmazsa pair fallback'in gerçek retrieval katkısı |
 | 6 | `top_k` | 1, 2, 3 | En az bağlamla benzer kalite |
 | 7 | Context budget | 1.500, 3.000, 6.000 karakter/chunk gibi | F1/FP/FN ve token/süre eğrisi |
 | 8 | Query üretimi | tam chunk; hint çevresi; source-sink penceresi; birleştirilmiş sorgu | Hangi sorgu relevant belgeyi üst sıraya getiriyor? |
@@ -276,12 +278,14 @@ Rapor yalnızca micro F1 vermesin: çok sayıdaki kolay CWE zor CWE'yi gizleyebi
 
 Bu sıra paralel kişi ataması değildir; herhangi biri adımları sırayla uygulayabilir ve her turdaki kararlar `WORK_LOG.md`'ye yazılmalıdır.
 
-### Bir sonraki uygulanabilir sprint (çıktı bazında)
+### Güncel durum ve bir sonraki uygulanabilir sprint (çıktı bazında)
+
+40-vaka güncel RAG/no-RAG eşleşmiş koşusu tamamlandı ve raporlandı; önceki “RAG kolu çalışıyor” notu artık geçerli değildir. Bu pilot RAG'in skoru yükselttiğini göstermediği için sonraki iş, daha fazla örnek eklemek ve retrieval kalite/ablation ölçümlerini genişletmektir. Özellikle 30 eski dev fixture'ın provenance/source group bilgisi ve geniş veri çeşitliliği hâlâ eksiktir.
 
 | Sıra | İş | Bitti sayma ölçütü |
 |---:|---|---|
 | 1 | OWASP BenchmarkJava eşleşmiş RAG/no-RAG denemesini tamamla; sabit sample manifestini ve raporları yerelde sakla | Her koşulda 200 aynı dosya; TP/FP/FN, precision/recall/F1, CWE kırılımı, süre ve hata sayısı raporlu; bu raporlar geliştirme kanıtı diye etiketli |
-| 2 | Manifestteki 80 kontrollü fixture için dil/CWE/split/hash/marker/pair doğrulamasını çalıştır; sonra framework, kaynak akışı, mitigation, lisans ve kaynak grup alanlarını elle incele | Her satır `reviewed` veya gerekçeli `unknown`; `source_group_verified=false` kalmış kayıt varsa rapor bunu net söyler; aynı grup split'leri engellenir |
+| 2 | Manifestteki 80 kontrollü fixture için dil/CWE/split/hash/marker/pair doğrulamasını çalıştır; framework, kaynak akışı, mitigation, lisans ve kaynak grup alanlarını elle incele (50 holdout v2 dosyası incelendi, 30 eski dev dosyası kaldı) | Her satır `reviewed` veya gerekçeli `unknown`; `source_group_verified=false` kalmış kayıt varsa rapor bunu net söyler; aynı grup split'leri engellenir |
 | 3 | Retrieval trace'ten en az 25 açık + 25 güvenli chunk seç; her sonuç için relevant/irrelevant ve nedenini etiketle | Integrated retrieval-only Recall@1/3/5, MRR/nDCG ve safe-pair coverage üret; self/pair/source-group kayıtları sorgu sonucundan çıkarılmış ikinci görünüm olsun |
 | 4 | Tam 30 dosyalık dev'de sabit no-RAG baseline ve RAG adaylarını paired şekilde çalıştır | Aynı commit/model/GPU/config; her aday için paired ΔTP/FP/FN/F1, safe-file FP, CWE/dil kırılımı, token ve süre karşılaştırması |
 | 5 | Retrieval içeriği, örnek seçimi ve prompt tüketimini hata dosyalarına bağla; bir seferde yalnız bir parametreyi değiştir | Aday ancak en az iki CWE ve iki dilde iyileşme/tradeoff gösterirse kalır; tek safe fixture'a özel prompt/kural yok |

@@ -102,6 +102,8 @@ class Retriever:
         self.model = cfg["ollama"]["embed_model"]
         self.k_examples = cfg["rag"]["top_k_examples"]
         self.k_knowledge = cfg["rag"]["top_k_knowledge"]
+        self.knowledge_without_hints = cfg["rag"].get("knowledge_without_hints", False)
+        self.knowledge_semantic_fallback = cfg["rag"].get("knowledge_semantic_fallback", False)
         self.example_selection = cfg["rag"].get("example_selection", "paired")
         if self.example_selection not in {"paired", "safe_only"}:
             raise ValueError("rag.example_selection must be 'paired' or 'safe_only'")
@@ -120,6 +122,23 @@ class Retriever:
 
     def _embed(self, collection: str, texts: list[str]) -> list[list[float]]:
         return self.client.embed(self.model, [query_text(self.model, collection, t) for t in texts])
+
+    def _paired_example(self, cwe: str, language: str, kind: str, embedding: list[float]) -> dict | None:
+        """Fetch the best indexed counterpart when fusion omitted one side of a safe/vuln pair."""
+        members = [cwe] + [member for member in family_members(cwe) if member != cwe]
+        for language_filter in (language, None):
+            for member in members:
+                filters = [{"cwe": member}, {"example_kind": kind}]
+                if language_filter:
+                    filters.append({"language": language_filter})
+                hits = self.store.query("code_examples", embedding, 1, where={"$and": filters})
+                if hits:
+                    record = json.loads(hits[0]["metadata"].get("record") or "{}")
+                    if record:
+                        record.setdefault("example_kind", hits[0]["metadata"].get("example_kind", kind))
+                    if record and record.get("example_kind") == kind:
+                        return record
+        return None
 
     def search(self, collection: str, text: str, k: int = 5, where: dict | None = None) -> list[dict]:
         emb = self._embed(collection, [text])[0]
@@ -165,8 +184,12 @@ class Retriever:
             # code-token overlap four times the weight of either dense channel.
             weights = [0.5] * len(queries) + [0.5] * len(queries) + [4.0] * len(queries)
             fused_hits = rrf(lists, weights=weights)
-            records = [r for r in (json.loads(h["metadata"].get("record") or "{}")
-                                   for h in fused_hits) if r]
+            records = []
+            for hit in fused_hits:
+                record = json.loads(hit["metadata"].get("record") or "{}")
+                if record:
+                    record.setdefault("example_kind", hit["metadata"].get("example_kind", "vulnerable"))
+                    records.append(record)
         else:
             embeddings, records, fused_hits = [], [], []
 
@@ -178,7 +201,7 @@ class Retriever:
                     "title": meta.get("title", "")}
 
         trace = {"query_specs": query_specs, "rankings": [], "fused": [], "selection": [],
-                 "knowledge_selected": []}
+                 "knowledge_selected": [], "knowledge_status": None}
         if include_trace and queries:
             for qidx, spec in enumerate(query_specs):
                 trace["rankings"].append({
@@ -243,6 +266,14 @@ class Retriever:
                     examples.append(match)
                     chosen.add(match["id"])
                 paired = vuln_match if match is safe_match else safe_match
+                if paired is None and match and len(examples) < self.k_examples and embeddings:
+                    hint_idx = next((idx for idx, spec in enumerate(query_specs)
+                                     if spec.get("kind") == "hint_window" and spec.get("cwe") == cwe), None)
+                    query_embedding = embeddings[hint_idx] if hint_idx is not None else embeddings[-1]
+                    partner_kind = "vulnerable" if match.get("example_kind") == "safe" else "safe"
+                    paired = self._paired_example(cwe, fam, partner_kind, query_embedding)
+                    if paired:
+                        strategy += "+paired_counterpart_fallback"
                 if paired and len(examples) < self.k_examples and paired["id"] not in chosen:
                     examples.append(paired)
                     chosen.add(paired["id"])
@@ -251,8 +282,8 @@ class Retriever:
                                                "selected_primary": match.get("id") if match else None,
                                                "primary_kind": match.get("example_kind") if match else None,
                                                "strategy": strategy,
-                                               "selected_pair": paired.get("id") if paired and match is safe_match else None})
-        # 2) knowledge: CWE entries for hinted weaknesses, matching OWASP guidance, then pure semantic matches
+                                               "selected_pair": paired.get("id") if paired else None})
+        # 2) Knowledge: CWE entries for hinted weaknesses and only OWASP guidance mapped to those CWEs.
         knowledge: list[dict] = []
         seen: set[str] = set()
 
@@ -262,10 +293,12 @@ class Retriever:
             seen.add(hit["id"])
             meta = hit["metadata"]
             knowledge.append({"title": meta.get("title", ""), "text": hit["document"], "source": meta.get("source", ""),
-                              "url": meta.get("url", ""), "cwe": meta.get("cwe", "")})
+                              "url": meta.get("url", ""), "cwe": meta.get("cwe", ""),
+                              "score": hit.get("score")})
 
         candidates = list(dict.fromkeys(h.cwe for h in hints))[:3]
-        if self.k_knowledge > 0:
+        if self.k_knowledge > 0 and (candidates or self.knowledge_without_hints):
+            trace["knowledge_status"] = "retrieved_for_hints" if candidates else "retrieved_without_hints"
             for cwe in candidates:
                 if len(knowledge) >= self.k_knowledge:
                     break
@@ -280,13 +313,18 @@ class Retriever:
                 hit = next((item for item in owasp_hits if item["metadata"].get("cwe") == cwe), None)
                 if hit:
                     add(hit)
-            if len(knowledge) < self.k_knowledge:
+            if self.knowledge_semantic_fallback and len(knowledge) < self.k_knowledge:
                 for hit in self.store.query("knowledge", emb, self.k_knowledge):
                     if len(knowledge) >= self.k_knowledge:
                         break
                     add(hit)
+        elif not candidates:
+            trace["knowledge_status"] = "suppressed_no_cwe_hint"
+        else:
+            trace["knowledge_status"] = "disabled_by_top_k"
         if include_trace:
-            trace["knowledge_selected"] = [{"title": item["title"], "cwe": item["cwe"], "source": item["source"]}
+            trace["knowledge_selected"] = [{"title": item["title"], "cwe": item["cwe"], "source": item["source"],
+                                            "score": item["score"]}
                                             for item in knowledge]
         return RetrievedContext(examples, knowledge, trace if include_trace else {})
 

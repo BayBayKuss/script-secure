@@ -87,6 +87,11 @@ class HintTests(unittest.TestCase):
     def test_redos_rule(self):
         self.assertIn("CWE-1333", self.cwes(r"const re = /^([a-zA-Z0-9]+\.?)+@x\.com$/;", "javascript"))
 
+    def test_java_path_rule_matches_fully_qualified_file_input_stream(self):
+        code = ("String fileName = TESTFILES_DIR + param;\n"
+                "fis = new java.io.FileInputStream(new java.io.File(fileName));")
+        self.assertIn("CWE-22", self.cwes(code, "java"))
+
 
 class ChunkTests(unittest.TestCase):
     def test_small_file_single_chunk(self):

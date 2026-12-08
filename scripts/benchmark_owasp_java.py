@@ -30,7 +30,7 @@ DEFAULT_DATASET = Path("data/external/BenchmarkJava")
 TARGET_CWES = ("CWE-22", "CWE-78", "CWE-79", "CWE-89")
 
 
-def load_cases(dataset: Path, per_class: int) -> list[dict]:
+def load_cases(dataset: Path, per_class: int, target_cwes: tuple[str, ...] = TARGET_CWES) -> list[dict]:
     expected = dataset / "expectedresults-1.2.csv"
     code_root = dataset / "src/main/java/org/owasp/benchmark/testcode"
     if not expected.is_file() or not code_root.is_dir():
@@ -42,7 +42,7 @@ def load_cases(dataset: Path, per_class: int) -> list[dict]:
                 continue
             name, category, expected_vulnerable, cwe_id = row[:4]
             cwe = f"CWE-{int(cwe_id)}"
-            if cwe not in TARGET_CWES:
+            if cwe not in target_cwes:
                 continue
             vulnerable = expected_vulnerable.strip().lower() == "true"
             source = code_root / f"{name}.java"
@@ -59,12 +59,12 @@ def load_cases(dataset: Path, per_class: int) -> list[dict]:
                 "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
             })
     missing = [(cwe, status, len(buckets[(cwe, status)]))
-               for cwe in TARGET_CWES for status in (True, False)
+               for cwe in target_cwes for status in (True, False)
                if len(buckets[(cwe, status)]) < per_class]
     if missing:
         raise ValueError(f"not enough cases for requested stratified sample: {missing}")
     selected = []
-    for cwe in TARGET_CWES:
+    for cwe in target_cwes:
         for vulnerable in (True, False):
             # Expected-results order is stable for a pinned checkout; choose evenly across the list.
             bucket = buckets[(cwe, vulnerable)]
@@ -124,7 +124,9 @@ def main() -> int:
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
     parser.add_argument("--per-class", type=int, default=25,
                         help="cases per CWE and label (default: 25; 200 total for four CWEs)")
+    parser.add_argument("--cwe", choices=TARGET_CWES, help="run a single CWE subset for focused diagnostics")
     parser.add_argument("--condition", choices=("rag", "no-rag", "both"), default="both")
+    parser.add_argument("--retrieval-trace", help="write per-chunk RAG retrieval details to this JSONL path")
     parser.add_argument("--model")
     parser.add_argument("--output-dir", default="reports")
     args = parser.parse_args()
@@ -132,7 +134,8 @@ def main() -> int:
         parser.error("--per-class must be positive")
     cfg = load_config(args.config)
     dataset = resolve(args.dataset)
-    cases = load_cases(dataset, args.per_class)
+    target_cwes = (args.cwe,) if args.cwe else TARGET_CWES
+    cases = load_cases(dataset, args.per_class, target_cwes)
     revision = ""
     git_dir = dataset / ".git"
     if git_dir.exists():
@@ -150,9 +153,14 @@ def main() -> int:
     reports = {}
     for condition in conditions:
         use_rag = condition == "rag"
+        trace_path = None
+        if args.retrieval_trace and use_rag:
+            trace_path = resolve(args.retrieval_trace)
+            if len(conditions) > 1:
+                trace_path = trace_path.with_name(f"{trace_path.stem}_{condition}{trace_path.suffix or '.jsonl'}")
         scanner = Scanner(cfg, model=args.model, use_rag=use_rag, use_hints=True, out_language="en",
                           console=Console())
-        scan = scanner.scan(dataset, files=[case["path"] for case in cases])
+        scan = scanner.scan(dataset, files=[case["path"] for case in cases], retrieval_trace=trace_path)
         metrics = score_file_level([f.to_dict() for f in scan.findings], cases)
         report = {
             "model": scan.model, "embed_model": scan.embed_model, "condition": condition,
@@ -165,7 +173,9 @@ def main() -> int:
             "prompt_tokens": sum(c.get("prompt_tokens", 0) for c in scan.chunk_stats),
             "context_chars": sum(c.get("context_chars", 0) for c in scan.chunk_stats),
             "truncated_chunks": scan.truncated_chunks, "errors": scan.errors,
-            "cases_manifest": str(manifest_path), "metrics": metrics,
+            "cases_manifest": str(manifest_path),
+            "retrieval_trace": str(trace_path) if trace_path else None,
+            "metrics": metrics,
         }
         reports[condition] = report
         path = output_dir / f"{stem}_{condition}.json"

@@ -71,8 +71,30 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('"safe_files": 15', result.stdout)
         self.assertIn('"safe_files": 25', result.stdout)
-        # Current source repositories are not recorded; validator must not imply source-level independence.
-        self.assertIn("no upstream source groups are verified", result.stdout)
+        # Legacy dev cases still lack verified upstream groups; reviewed synthetic holdout pairs are separate.
+        self.assertIn("30 cases lack verified source groups", result.stdout)
+
+    def test_holdout_v2_manifest_contains_reviewed_flow_and_mitigation_metadata(self):
+        import json
+        records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
+        holdout = [r for r in records if r["split"] == "holdout"]
+        self.assertEqual(len(holdout), 50)
+        self.assertTrue(all(r["review_status"] == "reviewed" for r in holdout))
+        self.assertTrue(all(r["source_group_verified"] for r in holdout))
+        pair_counts = {}
+        for record in holdout:
+            pair_counts[record["case_group_id"]] = pair_counts.get(record["case_group_id"], 0) + 1
+        self.assertEqual(len(pair_counts), 25)
+        self.assertEqual(set(pair_counts.values()), {2})
+        for record in holdout:
+            if record["expected"] == "vulnerable":
+                finding, = record["vulnerabilities"]
+                self.assertTrue(finding["source_kind"])
+                self.assertTrue(finding["sink_kind"])
+                self.assertEqual(finding["mitigation"], "none_in_vulnerable_flow")
+            else:
+                safe, = [record["safe_counterexample"]]
+                self.assertTrue(safe["mitigation"])
 
     def test_manifest_records_benchmark_hashes_and_dataset_distribution(self):
         from vulnscan.config import load_config
@@ -88,6 +110,59 @@ class SplitTests(unittest.TestCase):
 
 
 class RetrievalTraceTests(unittest.TestCase):
+    def test_unhinted_chunk_does_not_receive_unrelated_generic_knowledge(self):
+        class FakeClient:
+            def embed(self, model, texts):
+                self.fail("no-hint retrieval must not embed unsupported generic queries")
+
+        class FakeStore:
+            def query(self, *args, **kwargs):
+                self.fail("no-hint retrieval must not search ungrounded knowledge")
+
+            def get(self, *args, **kwargs):
+                self.fail("no-hint retrieval must not search CWE-specific knowledge")
+
+        cfg = {"ollama": {"embed_model": "fake"},
+               "rag": {"top_k_examples": 2, "top_k_knowledge": 2}}
+        context = Retriever(cfg, FakeClient(), FakeStore()).for_chunk(
+            "java", "String value = request.getParameter(\"value\");", 1, [], include_trace=True)
+        self.assertEqual(context.examples, [])
+        self.assertEqual(context.knowledge, [])
+        self.assertEqual(context.trace["knowledge_status"], "suppressed_no_cwe_hint")
+
+    def test_hinted_chunk_does_not_fill_knowledge_budget_with_another_cwe(self):
+        import json
+        cwe_knowledge = {"id": "cwe-22", "document": "Path traversal guidance",
+                         "metadata": {"title": "CWE-22 summary", "source": "MITRE", "cwe": "CWE-22",
+                                      "section": "summary"}}
+        unrelated = {"id": "xss", "document": "HTML escaping guidance",
+                     "metadata": {"title": "CWE-79 XSS references", "source": "OWASP", "cwe": "CWE-79"}}
+
+        class FakeClient:
+            def embed(self, model, texts):
+                return [[0.1, 0.2] for _ in texts]
+
+        class FakeStore:
+            def query_many(self, collection, embeddings, k, where=None):
+                return [[] for _ in embeddings]
+
+            def bm25(self, collection, text, k, where=None):
+                return []
+
+            def get(self, collection, where, limit=5):
+                return [cwe_knowledge]
+
+            def query(self, collection, embedding, k, where=None):
+                return [] if where else [unrelated]
+
+        cfg = {"ollama": {"embed_model": "fake"},
+               "rag": {"top_k_examples": 2, "top_k_knowledge": 2}}
+        context = Retriever(cfg, FakeClient(), FakeStore()).for_chunk(
+            "java", "Path p = new FileInputStream(name);", 1,
+            [Hint(1, "CWE-22", "java-path", "dynamic path", "new FileInputStream(name)")], include_trace=True)
+        self.assertEqual([item["title"] for item in context.knowledge], ["CWE-22 summary"])
+        self.assertEqual(context.trace["knowledge_selected"][0]["cwe"], "CWE-22")
+
     def test_trace_exposes_rankings_and_safe_vulnerable_pair_selection(self):
         import json
 
@@ -123,6 +198,44 @@ class RetrievalTraceTests(unittest.TestCase):
         self.assertTrue(context.trace["rankings"][0]["dense_language"])
         self.assertEqual(context.trace["selection"][0]["selected_primary"], "pair:safe")
         self.assertEqual(context.trace["selection"][0]["selected_pair"], "pair")
+
+    def test_paired_selection_fetches_counterpart_when_fusion_returns_only_one_side(self):
+        import json
+        vuln = {"id": "pair", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "vulnerable", "title": "Interpolated query", "source": "curated"}
+        safe = {"id": "pair:safe", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "safe", "title": "Parameterized query", "source": "curated"}
+
+        def hit(record, rank=1):
+            return {"id": record["id"], "document": "example code", "score": 1 / rank,
+                    "metadata": {**record, "record": json.dumps(record)}}
+
+        vuln_hit, safe_hit = hit(vuln), hit(safe)
+
+        class FakeClient:
+            def embed(self, model, texts):
+                return [[0.1, 0.2] for _ in texts]
+
+        class FakeStore:
+            def query_many(self, collection, embeddings, k, where=None):
+                return [[vuln_hit] for _ in embeddings]
+
+            def bm25(self, collection, text, k, where=None):
+                return [vuln_hit]
+
+            def query(self, collection, embedding, k, where=None):
+                if where and {"example_kind": "safe"} in where.get("$and", []):
+                    return [safe_hit]
+                return []
+
+        cfg = {"ollama": {"embed_model": "fake"},
+               "rag": {"top_k_examples": 2, "top_k_knowledge": 0}}
+        context = Retriever(cfg, FakeClient(), FakeStore()).for_chunk(
+            "python", "db.execute(f'SELECT {name}')", 1,
+            [Hint(1, "CWE-89", "fake-sql", "SQL query", "db.execute(query)")], include_trace=True)
+        self.assertEqual([item["id"] for item in context.examples], ["pair", "pair:safe"])
+        self.assertEqual(context.trace["selection"][0]["selected_pair"], "pair:safe")
+        self.assertIn("paired_counterpart_fallback", context.trace["selection"][0]["strategy"])
 
     def test_safe_only_policy_does_not_fill_the_budget_with_a_vulnerable_pair(self):
         import json

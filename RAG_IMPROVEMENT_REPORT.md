@@ -301,3 +301,44 @@ python scripts/benchmark_owasp_java.py --per-class 5 --condition both
 ```
 
 JSON ham çıktıları gitignore altındaki yerel `reports/owasp_java_5perclass_20261208-230755_{no-rag,rag}.json` dosyalarındadır; arşive girmez.
+
+### Retrieval trace tanısı ve no-hint knowledge ablation'ı
+
+RAG'li CWE-22 alt kümesinde 10 dosyanın hiçbirinde mevcut statik hint kuralı eşleşmedi. Bu nedenle code-example retrieval sorgusu ve örnek seçimi boş kaldı. Buna rağmen mevcut ayarda generic knowledge semantic fallback'i çalıştı. Örneğin `BenchmarkTest00001.java` için en üst bilgi belgesi CWE-79 XSS referansıydı (dense similarity 0,655); benzer Java code-example sorgusunun üst sıraları CWE-565 ve CWE-642 idi. Bunlar path traversal için doğrudan kanıt değildi. Bu, `hints yokken` mevcut retrieval'ın güvenlik sınıfını temellendirmeden genel benzerliği CWE bağlamı gibi sunduğunu gösteriyor.
+
+Aynı 10 CWE-22 dosyasında `top_k_knowledge=0` ile tek değişkenli RAG deneyi yapıldı: TP/FP/FN=3/3/2, F1=0,545, context karakteri=0. 40 dosyalık pilotun no-RAG CWE-22 hücresi de 3/3/2 idi. Varsayılan RAG'nin 10'luk tekrarında sonuç 2/2/3 (F1=0,444) oldu; önceki 40'lık tam koşudaki CWE-22 RAG hücresi 1/2/4'tü. Temp=0 olmasına karşın bu yeni örnekte tekrarlı RAG sayımları değişti; model/çalıştırma deterministikliği varsayılmamalı, kritik adaylar en az birkaç eşleşmiş tekrar ile ölçülmeli.
+
+Bu bulguya göre `knowledge_without_hints=false` varsayılanı eklendi: CWE ipucuyla temellenmeyen genel OWASP/knowledge belgeleri parça prompt'una eklenmiyor. İpuçusuz parçada kod örneği retrieval'ı da kapalı; trace bu kararı `suppressed_no_cwe_hint` olarak kaydediyor.
+
+Politika değişikliğinin ardından aynı 40 dosyada tam RAG koşusu yeniden yapıldı. Trace'te 30 chunk ipuçusuzdu ve sıfır knowledge/örnek aldı; 10 chunk ipucu ile retrieval yaptı. Yeni RAG koşusu no-RAG başlangıç koşusuyla tamamen aynı sayımları verdi: TP/FP/FN=16/18/4, F1=0,593, safe-file FP=17; tüm dört CWE'nin kırılımı da aynıydı. RAG prompt'u 70.568 tokena çıktı (no-RAG 62.484); getirilen bağlam 36.741 karakterdi. Süre 267,9 sn ve no-RAG 291,5 sn olarak ölçüldü, ancak tek koşu sürelerinden hız sonucu çıkarılmamalı. Yani bu politika önceki RAG regresyonunu giderdi ve sonucu no-RAG düzeyine getirdi; bu pilotta ilave RAG kazancı göstermedi.
+
+Ek teşhis olarak Java path-traversal sink kuralı, OWASP Benchmark'ın fully-qualified `new java.io.FileInputStream(...)` kullanımını kaçırıyordu. Java path hint'ine qualified package öneki eklendi ve bu kalıp için test yazıldı; gerçek OWASP örneğinde `BenchmarkTest00001.java` artık CWE-22 ipucu üretiyor. Bu hint değişikliği, yukarıdaki 40 dosyalık ölçüm başladıktan sonra yapıldığı için o ölçümde etkin değildi. CWE-22 üzerinde güncel hint ile no-RAG/RAG eşleşmiş teşhis koşusu sonraki adım.
+
+### CWE-22 için güncel hint ve pair fallback karşılaştırması
+
+Güncel Java hint'iyle aynı 10 CWE-22 dosyasında eşleşmiş no-RAG/RAG çalıştırıldı. No-RAG TP/FP/FN=5/4/0, precision=0,556, recall=1,0, F1=0,714 verdi. İlk koşudaki RAG de aynı sayımı verdi; güvenli dosya FP'si 4 kaldı. RAG prompt'u 23.616 token / 31.571 context karakteri kullandı; no-RAG 17.350 token kullandı.
+
+Trace, bir hint'li dosyada Java path traversal için güvenli eşe ulaşırken diğer altı hint'li dosyada yalnız vulnerable örnek seçildiğini gösterdi. `paired` stratejisi için, fusion sadece bir tarafı bulduğunda indeks içinden aynı dil ve CWE family'ye ait counterpart getiren fallback eklendi. Ayrıca vulnerable kayıtların saklanan JSON'unda `example_kind` bulunmaması düzeltilerek trace/selection tür bilgisi metadata'dan tamamlandı. Yeni pair fallback'li ve generic knowledge semantic fallback kapalı eşleşmiş koşu yine TP/FP/FN=5/4/0, F1=0,714 verdi; RAG 23.468 token / 31.701 karakter kullandı. Trace artık yedi hint'li chunk'ın yedisinde Java vulnerable örneğine `java-file-traversal:safe` eşini ekliyor; üç hint'siz chunk'ta context yok. Pair kapsamı düzeldi ama bu 10 dosyada modelin dört safe FP kararını değiştirmedi.
+
+Bu deneme şunu ayırıyor: retrieval artık eşleşmiş ve CWE bağlamı tutarlı materyal sağlayabiliyor; ancak 7B model bu materyali güvenli data-flow sonucuna çevirmedi. F1 kazanımı için prompt'u aynı küçük holdout'a göre ayarlamak yerine daha çeşitli dev örneklerinde ablation ve hata incelemesi yapılmalı. Ek bağlamın token maliyeti ölçülmeli.
+
+### Güncel hint ve pair fallback ile tam 40 dosya tekrarı
+
+Java fully-qualified path hint'i, CWE-mismatched generic knowledge fallback'inin kapatılması ve safe/vulnerable pair fallback birlikte etkin durumdayken aynı 40 OWASP BenchmarkJava dosyası yeniden tarandı. `20261208-234431` koşusunun no-RAG ve RAG raporlarında hata veya truncation yoktur; iki koşu da aynı model ve aynı sabit 40 dosyalık manifesti kullanır.
+
+| Koşul | TP / FP / FN | Precision | Recall | F1 | Safe-file FP | Prompt tokenı | Context | Süre* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Güncel hints, no-RAG | 18 / 19 / 2 | 0,487 | 0,900 | 0,632 | 18 | 62.852 | 0 | 234,5 sn |
+| Güncel hints + pair RAG | 18 / 19 / 2 | 0,487 | 0,900 | 0,632 | 18 | 76.539 | 66.506 karakter | 312,0 sn |
+
+TP/FP/FN ve F1 farkı sıfırdır. RAG 13.687 ek prompt tokenı (no-RAG'e göre yaklaşık %21,8) ve 77,5 sn daha uzun tek koşu süresi kullandı. Süreler tek çalıştırmadır; hız iddiası olarak yorumlanmamalıdır. Trace'te 40 chunk'ın 17'sinde CWE hint'i, 17'sinde kod örneği çifti ve 17'sinde knowledge bağlamı vardır; kalan 23 hint'siz chunk bağlam almamıştır. Dolayısıyla pair fallback kapsamı gerçekten genişletmiştir, fakat bu eşleşmiş geliştirme pilotunda LLM kararlarını ve uçtan uca metrikleri değiştirmemiştir.
+
+Bu yeni koşunun CWE hücreleri no-RAG ve RAG için de aynıdır: CWE-22 5/4/0, CWE-78 5/5/0, CWE-79 3/5/2, CWE-89 5/5/0 (TP/FP/FN). Dosya bazlı tek upstream geliştirme seti olduğundan sonuçlar başka diller, CWE'ler veya depolar için genellenemez. RAG'in burada gösterdiği şey skor artışı değil, ipucu bulunan parçalara eşlenmiş örnek ve ilgili bilgi getirme davranışıdır; bunun ek token/süre maliyeti var.
+
+Yeniden üretim için harici GPL dataset'i yerelde bulundurun ve aynı sample manifestini kullanın:
+
+```bash
+python scripts/benchmark_owasp_java.py --per-class 5 --condition both
+```
+
+Ham rapor ve retrieval trace `reports/` altındadır; GPL kaynak kodu gibi bunlar da yeniden dağıtım ZIP'ine dahil edilmez.

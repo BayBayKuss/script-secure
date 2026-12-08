@@ -18,6 +18,8 @@ db_dir = "vectordb"
 top_k_examples = 2                     # dev tuning: compact, CWE-matched vulnerable/safe examples
 example_selection = "paired"           # paired | safe_only (safe_only covers hinted CWE families first)
 top_k_knowledge = 2                     # dev tuning: limit unrelated guidance in the prompt
+knowledge_without_hints = false         # do not add generic semantic guidance when no CWE hint grounds relevance
+knowledge_semantic_fallback = false      # do not fill unused slots with ungrounded CWE-mismatched guidance
 top_k_cves = 3                         # similar real-world CVEs attached to each finding
 max_context_chars = 9000               # dev tuning: lower prompt size while preserving recall
 

@@ -207,7 +207,7 @@ RULES: list[Rule] = [
        r"(DocumentBuilderFactory|SAXParserFactory|XMLInputFactory|TransformerFactory|SchemaFactory|XMLReaderFactory)\.new\w*\s*\(|new\s+(SAXBuilder|SAXReader)\s*\(",
        "XML parser created (check that DTDs / external entities are disabled)"),
     _r("java-path", "java", "CWE-22",
-       r"(new\s+File(InputStream|OutputStream|Reader|Writer)?|Paths\.get|Path\.of|Files\.(readAllBytes|readString|newInputStream|delete|write|copy|lines))\s*\([^;]*(\+|getParameter|getOriginalFilename|[Ff]ile[Nn]ame|[Pp]ath\b|name\b)",
+       r"(new\s+(?:[\w$]+\.)*File(InputStream|OutputStream|Reader|Writer)?|Paths\.get|Path\.of|Files\.(readAllBytes|readString|newInputStream|delete|write|copy|lines))\s*\([^;]*(\+|getParameter|getOriginalFilename|[Ff]ile[Nn]ame|[Pp]ath\b|name\b)",
        "file system access with a dynamic path"),
     _r("java-ssrf", "java", "CWE-918",
        r"new\s+URL\s*\(\s*\w|\.(getForObject|getForEntity|postForObject|exchange)\s*\(\s*(target|\w*(?i:url|uri))\b|URI\.create\s*\(\s*(target|\w*(?i:url|uri))\b",
