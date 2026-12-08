@@ -1,0 +1,284 @@
+# VulnScan RAG İyileştirme Planı
+
+Bu belge, VulnScan'in RAG'li kod güvenliği taramasını sistematik biçimde iyileştirmek için uygulanabilir iş sırası, ölçüm yöntemi ve karar eşiklerini tanımlar. Amaç yalnızca daha fazla doküman eklemek değil; doğru kod örneklerini doğru chunk'a getirip modele az, alakalı ve dengeli bağlam vermektir.
+
+## 1. Proje durumu ve hedef
+
+### Bugünkü başlangıç noktası
+
+- Uygulama Python; tarama dili kapsamı şu an Python, JavaScript/TypeScript, PHP, Java/Kotlin, C#, Go ve Ruby'dir. C ve C++ bu listede yoktur.
+- Benchmarkta `dev`: 30 dosya, 55 açık etiketi, 15 güvenli dosya. `holdout`: 50 dosya, 25 açık etiketi, 25 güvenli dosya. Holdout her biri beşer örnek içeren CWE-22, CWE-78, CWE-79, CWE-89 ve CWE-639 kümelerinden oluşur.
+- Holdout v2 örnekleri proje için kontrollü yazılmış fixture'lardır; ayrı gerçek projelerden toplanmamıştır. Bu yüzden 50 dosya sayısı veri çeşitliliğinin yeterli olduğu anlamına gelmez.
+- İndeks yaklaşık 765 kod örneği ve 5.642 knowledge kaydı içeriyor; CVE koleksiyonu şu an boş. İndeks sayısı tek başına retrieval kalitesi göstergesi değildir.
+- Son ölçümde RAG'siz koşul F1 0,840; RAG+hints 0,807 aldı. RAG iki ilave etiketi yakalarken beş fazla FP üretti, güvenli dosya FP'si 2'den 7'ye çıktı, ortalama süre yaklaşık 67 saniye uzadı ve prompt tokenları 41.211'den 71.085'e çıktı. Önceki prompt adayı holdout'ta daha iyi sonuç vermediği için geri alındı.
+- RAG'in başarısız olduğu yer tek başına embedding modeli olmayabilir: doğru/yanlış retrieval, eşleşmiş safe-vulnerable örnek seçimi, fazla bağlam, modelin örneklere ankrajı ve benchmark kapsamı ayrı ayrı incelenmelidir.
+
+### Başarı tanımı
+
+RAG iyileşmesi, indeksin büyümesi veya retrieval-only MRR'nin artmasıyla ilan edilmez. Aynı model, aynı kod, aynı statik ipuçları ve aynı değerlendirme düzeninde RAG'in uçtan uca taramaya katkısı ölçülür.
+
+Başarı ölçütleri önem sırasıyla:
+
+1. Holdout üzerinde RAG, RAG'siz tabana göre daha fazla doğru açık bulmalı veya aynı recall düzeyinde yanlış alarmları azaltmalıdır.
+2. Güvenli dosyalardaki yanlış alarm sayısı ve CWE başına precision/recall kötüleşmemelidir.
+3. Finding'in CWE'si ve bildirilen satırı doğru olmalıdır; yalnızca doğru CWE ailesini bulmak yeterli başarı sayılmaz.
+4. Retrieval iyileşirken ortalama prompt boyutu ve süre makul kalmalıdır.
+5. Sonuç en az birkaç bağımsız proje/depo ve birden fazla dil/framework üzerinde korunmalıdır.
+
+İlk proje hedefi, RAG'in her ölçütte no-RAG'i geçmesi değil; ölçülebilir katkı sağladığı kategorileri belirlemek, zarar verdiği kategorileri azaltmak ve sınırlarını açık tutmaktır.
+
+## 2. Değişmez deney kuralları
+
+1. **Holdout'a tuning yapılmaz.** Parametre, prompt, hint, içerik ve reranker seçimleri dev'de yapılır. Holdout sonuçları sadece aday sabitlendikten sonra son doğrulama/karar için kullanılır.
+2. **Dosyaları bölmek yetmez; kaynak gruplarını da ayırın.** Aynı upstream repo, CVE, commit, kopyalanmış fixture, framework örneği veya kod şablonunun varyantları dev ve holdout'a dağıtılmamalıdır.
+3. **Bir deneyde tek ana değişken değişsin.** Örneğin yalnızca `top_k` değiştirilirken aynı anda prompt, model ve retrieval yöntemi değiştirilmez.
+4. **Karşılaştırmalar eşleşmiş olur.** RAG ve no-RAG aynı dosyaları, aynı model/seed/hints/chunk ayarlarını, aynı GPU/CPU koşulunu kullanır.
+5. **Tekrarlı sabit decode bağımsız örneklem değildir.** `temperature=0` ile seed tekrarı performansın tekrarlanabilirliğini gösterir; güven aralığı yerine veri kaynakları/projeler arası değişkenlik raporlanır.
+6. **Her örneğin kökeni ve kullanım izni kaydedilir.** Kaynak lisansı MIT lisansımızdan farklıysa içeriği otomatik olarak MIT lisanslıymış gibi yeniden dağıtmayın.
+7. **Güvensiz fixture kodu çalıştırılmaz.** Benchmark yalnızca metin olarak taranır; gerçek uygulama exploit denemesi ayrı, izole laboratuvar gerektirir.
+
+## 3. Önce benchmark ve veri kalitesini büyüt
+
+### 3.1 Etiket şemasını tamamla
+
+Her vaka için makinece okunur metadata tutun:
+
+```json
+{
+  "case_id": "framework-cwe-example-001",
+  "path": "python/fastapi/cwe89_vuln.py",
+  "language": "python",
+  "framework": "FastAPI",
+  "cwe": "CWE-89",
+  "expected": "vulnerable",
+  "vulnerable_lines": [18],
+  "source_kind": "request_parameter",
+  "sink_kind": "sql_query",
+  "mitigation": "none",
+  "provenance": "upstream project or authored fixture",
+  "source_revision": "commit/tag/hash",
+  "license": "license identifier or authored-by-team",
+  "group_id": "source-repo-or-fixture-family"
+}
+```
+
+`group_id` split kurallarında kullanılır. Bir dosyadaki bir flaw bir etiket olmalı; aynı flaw için birkaç yakın marker ayrı flaw gibi sayılmamalı. Güvenli karşı örnekte de hangi kontrolün riski önlediği (allow-list, prepared statement, ownership predicate, path canonicalization vb.) etiketlenmelidir.
+
+### 3.2 Kısa vadeli hedef: dev'de en az 100 dengeli çift
+
+Kapsamı bir anda her CWE'ye yaymak yerine önce mevcut beş aileyi büyütün:
+
+- CWE-22 path traversal
+- CWE-78 command injection
+- CWE-79 XSS
+- CWE-89 SQL injection
+- CWE-639 IDOR / object-level authorization
+
+Her aile için ilk hedef en az 20 açık ve 20 yakın-miss güvenli vaka; örnekler mevcut 7 desteklenen dil arasında dağıtılmalı. Bir tek dilde veya tek framework'te çok sayıda neredeyse aynı örnek birikmesi çeşitlilik hedefini karşılamaz. Her desteklenen dil için ilk turda 10'dan az olmayan açık ve 10'dan az olmayan güvenli vaka hedefleyin; kapsanmayan dil-CWE hücrelerini açıkça işaretleyin, sentetik kopyalarla doldurup kapsama varmış gibi göstermeyin.
+
+İlk hedef 100 eşleşmiş açık/güvenli çift (200 dosya) olarak planlanabilir; sayıyı toplamak için zayıf etiketli veya tekrar eden örnek eklemeyin. Önce kalite: iki kişi bağımsız olarak etiketleri ve güvenli kontrolü gözden geçirip uyuşmazlığı çözsün.
+
+### 3.3 İkinci kaynak türü: mevcut projeler ve test kümeleri
+
+- **OWASP Benchmark Java:** CWE etiketli, çalıştırılabilir AST test setidir ve doğru/yanlış pozitiflerin değerlendirilmesi için scorecard yaklaşımı sağlar. Resmî açıklamada Java ve Python test paketleri olduğu yazıyor; Python paketi v0.1 olarak tanımlanmış. Java deposu GPL-2.0 lisanslıdır. Önce yalnızca gereken dosyaları ve expected-results eşlemesini analiz edin; projeye kopyalama/yeniden dağıtma öncesi lisansı gözden geçirin. [OWASP Benchmark](https://owasp.org/www-project-benchmark/) · [Java deposu ve lisansı](https://github.com/OWASP-Benchmark/BenchmarkJava)
+- **NIST Juliet / SARD:** C/C++ ve Java için on binlerce sentetik, CWE etiketli küçük program ve çok sayıda flaw/control-flow varyantı sunar; NIST sayfası Juliet 1.1 için kamu malı/public domain olduğunu belirtir. Çok tekrarlı mikro örnekler gerçek web uygulaması temsili değildir; retrieval korpusuna tümünü boca etmek yerine önce ilgili CWE'leri filtreleyin ve aynı template grubunu split'ler arasında ayırın. C/C++ ise önce ürünün gerçekten tarama desteği eklenmelidir. [NIST Juliet açıklaması ve indirme bağlantısı](https://www.nist.gov/publications/juliet-11-cc-and-java-test-suite)
+- **Gerçek proje/CVE düzeltmeleri:** Hedef dil/framework'te açık commit'i ve fix commit'i açık olan örnekleri seçin. Kaynak kodun ilgili fonksiyonunu ve fix'i birlikte kaydedin; CVE açıklamasını tek başına etiketli kod örneği kabul etmeyin. Lisans, versiyon ve commit bilgisi olmadan fixture içeriğini repoya kopyalamayın.
+- **OWASP WebGoat gibi eğitim uygulamaları:** Uygulama/lesson bağlamını öğretici örnek olarak kullanın; tek başına otomatik ground truth saymayın. Her lesson'da ilgili vulnerable ve fixed kod yolu doğrulanmalı. WebGoat'ın amacı güvenlik öğretimidir, benchmark ground-truth değişimi değildir. [OWASP WebGoat](https://github.com/WebGoat/WebGoat)
+
+### 3.4 Split stratejisi
+
+Üç ayrı bölüm tutun:
+
+| Bölüm | Kullanım | Önerilen içeriği |
+|---|---|---|
+| `dev` | Kural, prompt, retrieval ve context parametresi seçimi | Kontrollü fixture + seçilmiş dataset örnekleri; hatalar burada incelenebilir |
+| `validation` | Birkaç son aday arasında seçim; sınırlı kullanım | Dev'den farklı kaynak grup/framework; her tuning döngüsünde tekrar tekrar bakılmaz |
+| `holdout` | Son karar; tuning yok | Yeni kaynak repo/CVE/template grupları; gerçek proje ve kontrollü vaka dengesi |
+
+Mevcut `benchmark/splits.json` yalnızca dosya listesi içeriyor. Metadata'daki `group_id` üzerinden split testi ekleyin ki aynı kaynak/template grubu sessizce bölünmesin. Her split'te dil, CWE, açık/güvenli, framework ve kaynak türü dağılımını otomatik raporlayın. Çok az örnekli hücreleri ayrı raporlayın; macro sonuçla gizlemeyin.
+
+## 4. RAG korpusunu iyileştir
+
+### 4.1 Korpus üç türü ayırsın
+
+1. **Kod örneği:** vulnerable, fixed pair veya güvenli karşı örnek; CWE, dil, framework, flaw mekanizması, source/sink ve kontrol metadata'sı taşır.
+2. **Güvenli kodlama bilgisi:** CWE/OWASP rehberi gibi kısa, kaynak bağlantısı korunmuş normatif içerik. Güvenlik kuralı ile exploit örneği aynı doküman gibi birleştirilmez.
+3. **CVE kaydı:** retrieval için ikincil bağlamdır; genel CVE metni tek başına mevcut kodda flaw kanıtı değildir. Şimdiki CVE koleksiyonu boş olduğu için bunu ilk kalite hedefi yapmayın.
+
+### 4.2 Pairing ve örnek metadata'sı
+
+- Bir flaw için vulnerable kod, gerçek düzeltme ve güvenli kontrol örneğini `pair_id` ile bağlayın.
+- Safe örneğe “aynı tehlikeli API var ama neden güvenli?” açıklamasını ekleyin. Örnek: kullanıcının istediği sort adı kapalı allow-list'ten SQL identifier'a map ediliyor.
+- Kırpılmış fonksiyon yanında güvenlik kararını değiştiren çağıran/validator/authorization kodunu da tutun; yeterli context yoksa kaydı “incomplete” olarak işaretleyin ve RAG demonstration'a katmayın.
+- Aynı kodun kopyalarını hash/normalized token hash ile tespit edip deduplicate edin.
+- Boilerplate, generated code, açıklama sayfaları ve kodsuz CVE kayıtları `code_examples` içine girmesin.
+- Provenance, lisans, upstream URL, commit/tag, eklenme tarihi ve etiketleyen kişi/inceleme durumu metadata zorunlusu olsun.
+
+### 4.3 Ingest kalite kapısı
+
+Her yeniden indeksleme öncesi ve sonrası:
+
+- source kaydı -> işlenmiş doküman -> vector kayıt sayısı eşleşmesini kontrol edin.
+- Boş kod, bozuk encoding, çok uzun doküman, unsupported language ve eksik CWE metadata'sı olan kayıtları raporlayın.
+- Vulnerable/safe oranını toplamda ve her CWE/language/framework içinde gösterin.
+- Aynı `pair_id`'nin vulnerable ve safe taraflarının indekslendiğini doğrulayın.
+- Örnekleme yöntemiyle 20 belgeyi insan gözüyle kontrol edin; build/ingest “başarılı” tek başına veri kalitesi onayı değildir.
+- İndeks manifest'ine embedding model adı/versiyonu, corpus sürümü, kayıt sayısı ve build tarihi koyun; model değişince yeniden ingest gerektiğini açıkça hata verin.
+
+## 5. Retrieval deney sırası
+
+Önce bütün seçenekleri aynı anda değiştirmeyin. Her aşamada retrieval-only ve uçtan uca tarama ölçün.
+
+### A. Mevcut üretim retrieval'ını gözlemle
+
+`for_chunk`'ın gerçek scan akışında her benchmark chunk'ı için şunları JSONL'e kaydedin: sorgu id, dosya/chunk, statik ipucu, aranan CWE, top-k kayıt id'leri, dil/CWE/pair metadata'sı, dense/BM25/fused sırası, skor, seçilme nedeni, context karakteri ve süre. Model prompt'una gönderilen RAG materyali bu trace ile birebir eşleşmeli.
+
+Elle en az 50 sorgu gözden geçirin: 25 vuln ve mümkünse eşleşmiş 25 safe. Şunları yanıtlayın:
+
+- doğru weakness ailesinden belge ilk 1/3/5 içinde mi?
+- aynı dil/framework örneği var mı, yoksa çapraz dil örneği mi?
+- safe + vulnerable pair ikisi de doğru CWE için mi seçildi?
+- getirilen belge ilgili sink/flow ile örtüşüyor mu, sadece CWE etiketi mi ortak?
+- chunk'ın gerektirmediği knowledge/örnek context'i prompt'ta yer alıyor mu?
+
+### B. Retrieval-only metriklerini düzelt
+
+Mevcut `scripts/benchmark_retrieval.py`, etiketli açığın satır çevresinden query üretip aynı CWE family'sini sıralamada bulmayı ölçüyor. Bunu koruyun ancak buna ek olarak:
+
+- exact CWE ve family-CWE başarısını ayrı raporlayın;
+- doğru dil, framework, source/sink ve safe/vulnerable örnek tipi başarısını ayrı raporlayın;
+- `Recall@1/3/5`, MRR, nDCG@k ve safe/vulnerable pair coverage hesaplayın;
+- negatif/safe sorgularda “ilgili safe counterexample'ı getirdi mi?” ölçün;
+- gerçek üretim query builder ve `for_chunk` seçme mantığını test eden integrated retrieval senaryosu ekleyin.
+
+Korpus içinde kendisini query eden fixture'ı top-1 görmek yeterli değildir. Aynı dosya, pair ve upstream source'dan gelen dokümanı query değerlendirmesinde dışlayıp cross-example/generalization retrieval'ını da raporlayın.
+
+### C. Ablation matrisi (dev üzerinde)
+
+Sırayı şu şekilde uygulayın; her hücrede kod, etiket, model ve seed sabit kalsın:
+
+| Aşama | Değişken | Denenecek seçenekler | Karar ölçütü |
+|---|---|---|---|
+| 1 | No-RAG referansı | hints + LLM, RAG kapalı | Tüm sonraki F1/precision/recall farklarının referansı |
+| 2 | RAG kaynağı | yalnız code examples; yalnız knowledge; ikisi birlikte | Hangi koleksiyon gerçekten uçtan uca katkı sağlıyor? |
+| 3 | Retriever | BM25; dense; mevcut hybrid/RRF | Retrieval nDCG/recall + end-to-end sonuç |
+| 4 | Filtreleme | dil ailesi; exact CWE/family; framework varsa framework | Cross-language faydası hangi durumda kayboluyor? |
+| 5 | Örnek stratejisi | vulnerable-only; safe-only; pair; top-1 pair | FP ve FN değişimi, context maliyeti |
+| 6 | `top_k` | 1, 2, 3 | En az bağlamla benzer kalite |
+| 7 | Context budget | 1.500, 3.000, 6.000 karakter/chunk gibi | F1/FP/FN ve token/süre eğrisi |
+| 8 | Query üretimi | tam chunk; hint çevresi; source-sink penceresi; birleştirilmiş sorgu | Hangi sorgu relevant belgeyi üst sıraya getiriyor? |
+
+Önce retrieval-only ile çok sayıda adayın kötü olduğu görülen konfigürasyonları eleyin. Sonra tam benchmarkta her seferinde yalnız en iyi 2–3 adayı tarayın. Her konfigürasyonu JSON raporuna config hash, corpus hash ve git commit ile kaydedin.
+
+### D. Üretim context'ini küçült ve daha belirgin yap
+
+Son holdout'ta RAG toplamda 134.818 context karakteri ve 71.085 prompt tokenı kullandı. Bu, RAG'siz 41.211 tokena göre ciddi ek yük. Öncelikli işler:
+
+- Aynı dosyanın overlap'lı chunk'larında tekrar getirilen aynı örnekleri analiz et; güvenlik için gerekli yerel tekrar yoksa dosya düzeyinde retrieve edip ilgili chunk'larda cache kullan.
+- Tam örnek dosyası yerine kaynak/sink ve mitigation farkını gösteren en kısa kod aralığını render et; satır numarası ile framework çağrısını koru.
+- Bir chunk'ta birden fazla hint family olsa da her birine otomatik örnek kotası verme; retrieval score/metadata yeterince güçlü değilse bağlam ekleme.
+- CWE başlığı + iki uzun bilgi belgesini otomatik ekleme; aynı güvenlik kuralı iki kez geliyorsa birleştir veya daha isabetli olanı seç.
+- Prompt içinde “referans örnekler incelenen koda kanıt değildir” kuralı var; bunun yerine yalnız prompt metnini genişletmek yerine retrieved payload'ı pair halinde, neden ilgili ve hangi kontrol farkının önemli olduğu metadata'sıyla sunun. Prompt değişikliğini dev ablation ile doğrulayın.
+- LLM tabanlı reranker eklemeyi son seçenek yapın. Önce metadata/lexical rerank ve dedupe deneyin; 7B modelle ikinci LLM çağrısı süre ve token maliyetini büyütür.
+
+## 6. Tam tarama değerlendirmesi
+
+Her aday için aynı split ve ayarlarla `hints/no-RAG`, `hints+RAG` koşullarını eşleştirin. Mümkünse ek kontrol olarak `LLM-only` ve `RAG-only` koşullarını yalnız ablation amacıyla alın; ana kıyası hints sabitken yapın.
+
+Asgari rapor metrikleri:
+
+- TP, FP, FN, precision, recall, F1;
+- file-level safe FP ve en az bir FP alan safe-file oranı;
+- CWE, programlama dili, framework ve `source_kind/sink_kind` başına precision/recall;
+- satır toleranslı localization recall ve doğru CWE + doğru satır birleşik oranı;
+- duplicate, JSON parse/error, truncated chunk sayısı;
+- retrieval süresi, LLM süresi, toplam süre, prompt/output tokenı, getirilen context karakteri;
+- RAG'in no-RAG'e göre paired delta'sı: `ΔTP`, `ΔFP`, `ΔFN`, `ΔF1`, `Δsafe-FP`, `Δseconds`.
+
+Rapor yalnızca micro F1 vermesin: çok sayıdaki kolay CWE zor CWE'yi gizleyebilir. Macro-by-CWE ve macro-by-language değerlerini de, örnek sayılarıyla birlikte raporlayın. Sonuçları framework/dataset family bazında gruplayın.
+
+## 7. Önerilen iş sırası ve tamamlanma kapıları
+
+### Faz 0 — Deney altyapısını sabitle
+
+1. `benchmark/manifest.jsonl` veya eşdeğer metadata ekle; mevcut split'leri `group_id` üzerinden denetle.
+2. Benchmark raporuna config/corpus/commit hash, lang/CWE dağılımı ve daha net hata bilgisi ekle.
+3. No-RAG ve RAG aynı dosyayı gerçekten aynı settings ile işlediğini kontrol eden paired runner oluştur.
+4. Retrieval trace çıktısı üret ve top results'i insan tarafından gözden geçirilebilir yap.
+
+**Kapı:** Aynı run komutu tekrarlanabilir; kaynak grubu çakışması testle bulunuyor; retrieval sonuçlarının prompt'a nasıl girdiği görülebiliyor.
+
+### Faz 1 — Dev setini gerçek çeşitlilikle büyüt
+
+1. Beş öncelikli CWE'den başla; farklı framework, kontrol türü ve source-sink akışları seç.
+2. Her vulnerable örnek için aynı tehlikeli API'yi kullanan ama koruması gösterilmiş near-miss safe eşleşmesi ekle.
+3. İlk hedef 100 çift; her dosyanın etiketi ve kaynağı ikinci gözle doğrulansın.
+4. OWASP Benchmark'ın gerekli Java/Python subset'ini ve Juliet'in ilgili CWE subset'ini ayrı metadata ile adaptör üzerinden benchmarka al; lisanslı içeriği doğrudan MIT proje arşivine kopyalama.
+5. Tüm dev ekleri tamamlandıktan sonra source-group split ve dağılım raporunu tekrar üret.
+
+**Kapı:** Her CWE'de birden çok kontrol paterni; dil/framework çeşitliliği; safe/vuln denge; duplicate/source leakage testi geçer.
+
+### Faz 2 — Retrieval kalitesini ölç ve sırala
+
+1. Var olan 55 dev query'nin yerine büyümüş dev'den CWE/source/sink/language etiketli query'ler üret.
+2. Self-match ve aynı-source eşleşmelerini dışlayan genel retrieval skorunu ayrıca ölç.
+3. BM25/dense/RRF ve current `for_chunk` pipeline'ını integrated olarak karşılaştır.
+4. İlk 50–100 query'de retrieval trace'i elle gözden geçir; hataları taxonomy'ye ayır (yanlış CWE, yanlış dil, safe/vuln mismatch, irrelevant boilerplate, gerekli context yok).
+5. Sadece kanıt bulunan yerde query, filter, ranker veya pair selector değiştir.
+
+**Kapı:** Retrieval hit-rate artışı ölçülürken doğru pair seçim oranı ve safe query relevansı kötüleşmiyor.
+
+### Faz 3 — Prompt contextini ablate et
+
+1. Baseline no-RAG ve mevcut RAG full scan ölçümünü kaydet.
+2. Tek tek code examples / knowledge / pair / `top_k` / budget / snippet length ablation'larını yap.
+3. En iyi 2–3 adayın tam dev taramasını çalıştır; false-positive ve FN dosyalarını elle gözden geçir.
+4. Bir değişiklik F1'i artırıp recall'ı düşürüyorsa uygulama kullanım hedefine göre karar ver; yalnız tek aggregate skora bakma.
+5. En iyi konfigürasyonu kilitle; bu aşamada modele fine-tuning yapma ve embedding modelini aynı deneyde değiştirme.
+
+**Kapı:** Aday en az iki CWE grubunda ve birden çok dilde no-RAG'e karşı olumlu veya gerekçeli bir tradeoff gösteriyor; ek context maliyeti ölçülmüş ve kabul edilebilir.
+
+### Faz 4 — Bağımsız doğrulama
+
+1. Dev'de seçim tamamlandıktan sonra, farklı upstream repo/commit veya farklı Juliet template group'larından yeni holdout oluştur.
+2. Önceden bakılmamış repo/grup id'lerini split manifest'te kilitle; son ölçüme kadar holdout label/çıktılarını tuning yapan geliştiriciden saklayabiliyorsanız saklayın.
+3. Aynı prompt/model/index ve paired settings ile önce no-RAG, sonra RAG koşusunu yap; model yanıtı sıcaklık 0 olsa bile bir tekrar kontrolüyle deterministikliği doğrula.
+4. Metrikleri CWE/dil/source group ile ver; dataset küçük hücreleri açıkça “örnek az” diye işaretle.
+5. Sonuç no-RAG'den düşükse holdout'a göre düzeltme yapmayın: sonucu kaydedin, yeni dev örneklerine dönün ve yeni final holdout sürümü hazırlayın.
+
+**Kapı:** Sonuç tekrar edilebilir, provenance/lisans kayıtlı ve holdout dev'den grup bazında ayrıdır. Bu kapı geçilmeden “RAG iyileştirdi” genellemesi yapılmaz.
+
+### Faz 5 — Dil ve CWE kapsamını kontrollü genişlet
+
+- Mevcut yedi dilde benchmark/retrieval açıklarını önce kapatın; desteklenmeyen bir dili prompt'ta saymak gerçek parser/retrieval desteği değildir.
+- C/C++ kapsamı istenirse ayrı feature olarak ekleyin: extension/dil tespiti, comment/fence kuralları, language family mapping, hints, temiz/safe examples, benchmark cases, dependency/docs ve unit tests.
+- NIST Juliet bu ek iş için özellikle değerlidir; ancak fixture çeşitliliği ve template leakage kontrolü yapmadan binlerce testi doğrudan benchmark'a dahil etmeyin.
+- Sonra OWASP Benchmark ve gerçek repo örnekleriyle Java/Python kapsamını genişletin; sırf dil sayısı artsın diye aynı CWE'yi zayıf verilerle doldurmayın.
+
+## 8. Haftalık pratik çalışma sırası
+
+| Çalışma turu | Somut iş | Çıktı |
+|---|---|---|
+| 1 | Mevcut 50 holdout hata dosyası + 30 dev inventory'si; dataset metadata ve group split tasarımı | veri boşluk haritası, label şeması, trace örneği |
+| 2 | İlk 25–30 açık/safe çift ekle, çift gözle review et, dev retrieval trace çalıştır | temizlenmiş dev v1 ve ilk retrieval hata dökümü |
+| 3 | 50–100 toplam çifte doğru büyüt, OWASP/JULIET subset adaptörlerini ayrı kaynaktan kur | corpus v2, dedupe/provenance raporu |
+| 4 | BM25/dense/RRF + exact CWE/language/pair ranking ablation | retrieval-only sonuç tablosu |
+| 5 | Context budget, pair selection, knowledge on/off ve top-k ablation | tam dev'de RAG aday profili |
+| 6 | Kaynak grubu ayrılmış yeni holdout hazırlayıp kilitle; paired end-to-end ölç | karar için bağımsız test sonucu |
+
+Bu sıra paralel kişi ataması değildir; herhangi biri adımları sırayla uygulayabilir ve her turdaki kararlar `WORK_LOG.md`'ye yazılmalıdır.
+
+## 9. Açık kararlar ve şimdilik yapılmaması gerekenler
+
+- Hangi CWE'ler teslim kapsamının asıl hedefi? Şimdilik mevcut beş aile öncelikli; sonra repo içine yeni kategori eklemeden kullanıcı/hoca kapsamını teyit edin.
+- Örnekleri projeye kopyalama mı, harici dataset adaptörüyle okuma mı? Lisans ve zip boyutu bakımından adaptör tercih edilir; yeniden dağıtım hakkı kontrol edilmelidir.
+- RAG'in kullanıcı faydası precision/FP azaltmak mı, recall/FN azaltmak mı? İş hedefi karar verilmeden tek F1 optimizasyonu her zaman doğru tercih değildir.
+- Mevcut C/C++ kapsamı yok; bunun eklenmesi RAG parameter tuning'inden bağımsız özellik işidir.
+- Şimdilik fine-tuning, yeni 27B model, holdout örneğine özel regex kuralı, büyük miktarda rastgele CWE metni ekleme veya komple dataset dump ingestion yapmayın. Bunlar RAG retrieval hatasını ölçmeden maliyet ve karışıklık ekler.
+
+## 10. Dış veri kaynakları ve atıf/lisans
+
+- [OWASP Benchmark ana sayfası](https://owasp.org/www-project-benchmark/): Java ve Python test paketlerini anlatır; Python paketinin olgunluğu Java paketinden ayrıdır. Resmî sayfa/repo içeriğini güncel lisans ve sürüm bilgisiyle inceleyin.
+- [OWASP BenchmarkJava deposu](https://github.com/OWASP-Benchmark/BenchmarkJava): repo GPL-2.0 lisans bilgisini listeler. MIT projenin içine kaynak fixture kopyalamadan önce uyumluluğu ve teslim kapsamını kontrol edin.
+- [NIST Juliet 1.1 açıklaması](https://www.nist.gov/publications/juliet-11-cc-and-java-test-suite): NIST bu C/C++ ve Java synthetic test setini public domain olarak tanımlar; test seti metodolojik olarak micro fixture'dır, gerçek projeyi tek başına temsil etmez.
+- [OWASP WebGoat](https://github.com/WebGoat/WebGoat): intentionally vulnerable eğitim uygulaması. Kod örneklerini benchmark ground truth'a dönüştürmeden önce flaw/fix yolunu elle doğrulayın.

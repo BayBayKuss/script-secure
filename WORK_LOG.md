@@ -185,3 +185,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Sonraki doğru deney: yeni prompt varyasyonlarını holdout'tan bağımsız, daha çeşitli dev örneklerinde seçmek; final kararı yeni gerçek depo/proje kaynaklı, önceden görülmemiş test setinde bir kez ölçmek. Mevcut RAG bağlamı fazla token ve safe-file FP ürettiğinden context seçimi ve safe/vulnerable örnek eşleştirmesi dev'de ayrı ablation gerektiriyor.
 - Kalan teslim işleri: test/doctor kontrolleri, güncel raporların ve çalışma kaydının `rag.zip` içine alınması, ZIP bütünlüğü ve git diff kontrolü.
 - Tamamlama doğrulaması: 24 unit test geçti; `vulnscan doctor` OK (Ollama/model/index eşleşmeleri doğrulandı); güncel `rag.zip` 126 takipli proje dosyası içeriyor, zorunlu README/LICENSE/rapor/prompt dosyaları mevcut, `testzip` hatasız. Raporlar ve test kontrolleri ZIP'e konmadı; yerel generated benchmark JSON'ları `.gitignore` nedeniyle arşiv dışında. `git diff --check` temiz.
+
+## 2026-12-08 — RAG geliştirme yol haritası
+
+- Kullanıcının isteği üzerine mevcut RAG/dev/holdout durumuna dayalı, sıralı ve ölçülebilir iyileştirme planı hazırlandı.
+- Plan; source-group leakage korumalı veri büyütme, vulnerable-safe eşleştirmesi, retrieval trace ve retrieval-only metrikleri, kontrollü ablation, context/token maliyeti, bağımsız holdout, lisans/provenance ve mevcut 7 dil ile C/C++ ek kapsam ayrımını içeriyor.
+- Dış veri adayları OWASP Benchmark (Java/Python, GPL-2.0 lisans uyarısı) ve NIST Juliet (C/C++/Java, NIST sayfasında public domain; sentetik micro-fixture sınırlaması) olarak resmî kaynaklarla not edildi.
+- Dosyalar: `RAG_IMPROVEMENT_PLAN.md`, README bağlantısı ve bu kayıt. RAG planı henüz uygulanmış bir kod değişikliği değildir; her fazın kabul kapıları tanımlandı.

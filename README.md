@@ -9,6 +9,7 @@
 - Proje lisansı: MIT — ayrıntılar için [`LICENSE`](LICENSE)
 - Ubuntu/WSL kurulum ve RAG çalıştırma rehberi: [`HOW_TO_RAG_UBUNTU_WSL.md`](HOW_TO_RAG_UBUNTU_WSL.md)
 - RAG kalite/hız ölçüm ve iyileştirme kaydı: [`RAG_IMPROVEMENT_REPORT.md`](RAG_IMPROVEMENT_REPORT.md)
+- RAG'i iyileştirmek için kapsam, veri ve deney yol haritası: [`RAG_IMPROVEMENT_PLAN.md`](RAG_IMPROVEMENT_PLAN.md)
 - Teslim arşivi: [`rag.zip`](rag.zip)
 
 > Teslimden önce köşeli parantez içindeki grup/üye alanlarını doldurun. MIT lisansındaki hak sahibi satırını da ekip/grup bilgisiyle güncelleyin. Harici veri kaynaklarının lisansları ayrıca geçerlidir.
