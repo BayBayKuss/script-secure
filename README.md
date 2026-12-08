@@ -137,7 +137,7 @@ Tüm komutlar proje kökünden `.venv\Scripts\python -m vulnscan <komut>` şekli
 | `search "<sorgu>" -c knowledge\|code_examples\|cves` | RAG aramasını tek başına test eder |
 | `context <dosya> [--prompt]` | Bir dosya için ipuçlarını ve RAG'ın getirdiği örnek ve bilgi parçalarını LLM'i çağırmadan gösterir. `--prompt` ile LLM'e giden prompt'un tamamını `reports/prompt_<ad>.md` dosyasına yazar |
 | `scan <dosya-veya-klasör> [--lang tr] [--no-rag] [--no-hints] [--model ...]` | Tarama yapar; `reports/` altına `.md`, `.json` ve `.sarif` yazar |
-| `bench [--model ...] [--no-rag] [--no-hints] [--only python/]` | Etiketli benchmark'ı çalıştırıp precision, recall ve F1 hesaplar |
+| `bench [--model ...] [--no-rag] [--no-hints] [--only python/] [--split dev|holdout|all]` | Etiketli benchmark'ı çalıştırıp precision, recall ve F1 hesaplar |
 | `compare` | Tüm benchmark koşularını tablo halinde karşılaştırır |
 
 Örnek:
@@ -157,15 +157,16 @@ Ollama gerektirmeyen birim testleri (işaretler, JSON kurtarma, ipuçları, puan
 ## Benchmark
 
 `benchmark/src/` içinde 7 dilde, aynı işi yapan **açıklı** ve **güvenli** gerçekçi backend dosyaları var
-(toplam 47 etiketli açık). Etiketler `// VULN:CWE-89` gibi satır sonu işaretleri. `bench` komutu bu işaretleri
-silip `benchmark/cases/` altına temiz kopyalar ve `benchmark/labels.json` üretir.
+(55 etiketli açık). Etiketler `// VULN:CWE-89` gibi satır sonu işaretleri. `bench` komutu bu işaretleri
+silip `benchmark/cases/` altına temiz kopyalar ve `benchmark/labels.json` üretir. `benchmark/splits.json`
+dosya bazlı `dev` ve `holdout` bölümlerini tanımlar; retrieval/bağlam ayarı için dev, son değerlendirme için holdout kullanılır.
 
 - Bir bulgu, doğru satırın ±4 satır yakınındaysa ve **aynı CWE ailesindeyse** doğru pozitif sayılır (`vulnscan/cwe_groups.py`; örneğin CWE-77 ile CWE-78 aynı aile).
 - **Güvenli dosyalardaki her bulgu yanlış pozitiftir.** Bu dosyalar ipucu regex'lerini bilerek tetikleyen "neredeyse açık" kalıplar içerir: allow-list'li `ORDER BY`, `escapeHtml`'li `res.send`, güvenli ayarlanmış `DocumentBuilderFactory` gibi.
 - "Konum recall'ı", CWE'den bağımsız olarak doğru satırın bulunup bulunmadığını ölçer.
 - Benchmark'taki kodlar RAG'daki örneklerden farklı uygulamalardır (veri sızıntısı yok).
 
-### Yerel doğrulama: Qwen2.5-Coder 7B (2026-12-08)
+### Önceki yerel doğrulama: Qwen2.5-Coder 7B (2026-12-08)
 
 Bu klonda aynı **14 dosya / 47 etiketli açık**, yedi dil ve aynı hints ayarlarıyla ölçüldü. Varsayılan `config.toml`, kurulu `qwen2.5-coder:7b` ve indeks manifestindeki `bge-m3:latest` ile eşleşir; `num_ctx=8192`, `num_predict=2048`, `think=false`, `seed=42` kullanır. Test sırasında `ollama ps`, analiz modelinin ve embedding modelinin `100% GPU` kullandığını gösterdi; `nvidia-smi` yaklaşık 6 GB / 8 GB VRAM raporladı.
 
@@ -178,9 +179,13 @@ Bu eşleşmiş GPU koşusunda RAG beş ek açığı buldu; toplam ve güvenli do
 
 Son rapor `reports/bench_qwen2.5-coder-7b_hints_20261208-154423.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-155022.json` dosyalarındadır; `reports/` Git ve teslim ZIP'i dışında tutulur. Aynı testleri varsayılan config ile çalıştırmak için `ollama pull` ile iki modeli kurun, indeksi BGE-M3 ile hazırlayın:
 
+Bu tablo önceki 14 dosyalık ölçümdür. Güncel 30 dosyalık dev/holdout ayrımı ve 3 eşleşmiş GPU tekrarı için [RAG iyileştirme raporunun §8 bölümüne](RAG_IMPROVEMENT_REPORT.md#8-dosya-bazlı-holdout-güvenli-karşı-örnekler-ve-tekrar-koşuları) bakın. Beş açık etiketli holdout küçük bir pilot ölçümdür; bu ölçümde RAG, RAG'siz taramaya göre daha iyi çıkmamıştır.
+
 ```bash
 python -m vulnscan bench --model qwen2.5-coder:7b --no-rag
 python -m vulnscan bench
+python -m vulnscan bench --split dev
+python -m vulnscan bench --split holdout --no-rag
 ```
 
 ### Önceden alınmış benchmark sonuçları (RTX 3080 12 GB)

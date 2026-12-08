@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from vulnscan.config import load_config, resolve
 from vulnscan.cwe_groups import same_family
-from vulnscan.evaluate import build_cases
+from vulnscan.evaluate import build_cases, select_split
 from vulnscan.languages import family
 from vulnscan.retriever import Retriever, rrf
 from vulnscan.store import VectorStore
@@ -66,14 +66,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="config TOML path")
     parser.add_argument("--top-k", type=int, default=10)
+    parser.add_argument("--split", choices=["dev", "holdout", "all"], default="all")
     parser.add_argument("--output", help="optional JSON output path")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
-    build_cases(cfg)
+    labels = select_split(cfg, build_cases(cfg), args.split)
     retriever = Retriever.from_config(cfg)
     retriever.check_ready()
     queries = load_queries(cfg)
+    if args.split != "all":
+        selected = set(labels)
+        queries = [query for query in queries if query["file"] in selected]
     if not queries:
         raise SystemExit("No labeled vulnerable snippets found; run `python -m vulnscan build` first.")
 

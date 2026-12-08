@@ -172,9 +172,21 @@ Etiketli benchmark örneklerinde retrieval kalitesini analiz modelini çağırma
 
 ```bash
 python scripts/benchmark_retrieval.py --config config.toml --output reports/retrieval.json
+python scripts/benchmark_retrieval.py --config config.toml --split dev --output reports/retrieval-dev.json
+python scripts/benchmark_retrieval.py --config config.toml --split holdout --output reports/retrieval-holdout.json
 ```
 
-Komut, `benchmark/src/` içindeki `VULN` işaretlerinden test sorguları üretir ve etiketli her açığın satır çevresinde doğru CWE ailesinden kod örneği bulma başarısını dense, BM25 ve hibrit aramada `Recall@k` / MRR ile raporlar. Çalıştırmadan önce config'teki embedding modelinin mevcut ChromaDB indeksini oluşturan modelle aynı olduğundan emin olun; uyuşmazsa `ingest` işlemini seçtiğiniz modelle tekrar çalıştırın. Bu, yalnızca retrieval katmanını ölçer; uçtan uca tarama benchmarkı yerine geçmez.
+Komut, `benchmark/src/` içindeki `VULN` işaretlerinden test sorguları üretir ve etiketli her açığın satır çevresinde doğru CWE ailesinden kod örneği bulma başarısını dense, BM25 ve hibrit aramada `Recall@k` / MRR ile raporlar. Dosya bazlı `dev`/`holdout` ayrımı `benchmark/splits.json` içindedir. RAG ayarını dev üzerinde karşılaştırın; holdout'a nihai ölçümden önce bakıp parametre seçmeyin. Çalıştırmadan önce config'teki embedding modelinin mevcut ChromaDB indeksini oluşturan modelle aynı olduğundan emin olun; uyuşmazsa `ingest` işlemini seçtiğiniz modelle tekrar çalıştırın. Bu, yalnızca retrieval katmanını ölçer; uçtan uca tarama benchmarkı yerine geçmez.
+
+Uçtan uca dev/holdout taraması için:
+
+```bash
+python -m vulnscan bench --split dev
+python -m vulnscan bench --split holdout
+python -m vulnscan bench --split holdout --no-rag
+```
+
+Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
 
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
 

@@ -100,8 +100,63 @@ Mevcut set 14 dosya içeriyor: yedi dilin her birinde bir güvenli, bir zafiyetl
 
 ## 7. Önerilen sonraki işler
 
+Bu maddeler önceki ölçümden sonra önerilmişti. Gerçekleştirilen işler, ölçümler ve güncellenmiş kalan işler §8'de kayıtlıdır.
+
 1. **Test setini büyüt:** Öncelik CWE-639 (5/5 kaçtı), CWE-22 (5 FP) ve düşük recall görülen JavaScript/Python. Önce bu sınıflara birden fazla bağımsız dosya ve her zafiyet için benzer ama güvenli bir karşı örnek ekle. Aynı dosyanın parçalarını dev/holdout'a bölme; dosya veya depo bazında ayır.
 2. **Güvenli örnekleri de indeksle:** Şu an `code_examples` koleksiyonu esasen açıklı örneklerden oluşuyor. Güvenli karşı örnekleri açıkça `safe` etiketiyle ekleyip prompt'ta “güvenli örnek” olarak tanıt; zafiyetli örnekle karıştırma. Bu, özellikle CWE-22 yanlış alarmlarını değerlendirmek için yararlı.
 3. **Retrieval ayarlarını dev setinde seç:** BM25 ağırlığı, top-k, dil filtresi ve bağlam sınırını yalnız geliştirme kümesinde karşılaştır. Son test kümesini ayar seçerken kullanma.
 4. **Bağlamı alakaya göre sınırla:** Örnek sayısını sabit doldurmak yerine CWE ailesi, dil ve retrieval skoru ile seç; 45.273 prompt tokenını azaltırken F1/recall'ın korunup korunmadığını ölç.
 5. **GPU tekrarı yap:** Varsayılan config sabit kalırken no-RAG ve RAG koşullarını en az üç kez çalıştır; F1/precision/recall ortalaması ve değişkenliğini, retrieval/LLM süresini birlikte kaydet. Mevcut tek paired GPU koşusu performans işareti verir, istatistiksel kesinlik vermez.
+
+## 8. Dosya bazlı holdout, güvenli karşı örnekler ve tekrar koşuları
+
+### Veri ayrımı ve örneklerin indeksi
+
+`benchmark/splits.json`, dosyaları bütünüyle `dev` ve `holdout` olarak ayırır. Eski 14 benchmark dosyası ve yeni geliştirme örnekleri dev'de; tuning sırasında kullanılmayan yeni örnekler holdout'tadır. Şu anki kapsam 30 dosya / 55 açık etiketi / 7 dil: dev 20 dosya (50 etiket, 10 güvenli dosya), holdout 10 dosya (5 etiket, 5 güvenli dosya). Holdout yalnızca beş zafiyet etiketi içerdiğinden, buradaki oranlar istatistiksel genelleme iddiası taşımaz.
+
+Curated kod çiftlerinde 108 güvenli `fixed_code` örneği ayrı `safe` türünde belge olarak embedding indeksine eklendi. Kod örneği koleksiyonu 657'den 765 belgeye çıktı. Kaynağı doğrulanmış sabit düzeltme bulunmayan CWE örneklerinden yapay güvenli örnek üretilmedi. Retriever CWE ailesine göre eşleşen güvenli/açık çifti varsa ikisini de bağlama koyuyor; prompt açıkça “Secure counterexample” ve “Known vulnerable example” diye ayırıyor.
+
+CWE-639 için Python/JavaScript/Java'da nesne kimliğiyle kayıt seçen API'lere statik inceleme ipucu eklendi. Bu ipucu bulgu değildir; modelden sahiplik/tenant yetkisini çevre kodda kontrol etmesini ister. Python'da `owner_id` / `user_id` / `tenant_id` filtresi görülen ve sıradan parametreli sorgular bu CWE ipucunu almıyor. CWE-639 için tam tarama recall'ı yine düşük kaldığından, kural ve örnekler daha fazla uygulama testiyle genişletilmeli.
+
+### Retrieval tuning — yalnız dev
+
+50 dev sorgusunda retrieval-only ablation:
+
+| Arama | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---:|---:|---:|---:|
+| Dense | 0,600 | 0,700 | 0,760 | 0,665 |
+| BM25 | 0,680 | 0,820 | 0,820 | 0,749 |
+| RRF, eşit | 0,600 | 0,760 | 0,840 | 0,701 |
+| RRF, BM25 2x | 0,620 | 0,780 | 0,840 | 0,714 |
+| RRF, BM25 4x | **0,660** | 0,780 | 0,820 | **0,738** |
+
+Bu sonuçla üretimde BM25 ağırlığı 2'den 4'e çıkarıldı; dense arama semantik yedek olarak tutuluyor. Holdout'ta beş sorgunun beşinde BM25 ve hibrit arama doğru CWE ailesini ilk üçte buldu. Bu 5 örneklik sonuç tuning kararına katılmadı ve güvenilir başarı tahmini sayılmaz. Retrieval-only raporları `reports/retrieval_dev_final.json` ve `reports/retrieval_holdout_final.json` altında yerel olarak üretildi.
+
+### Bağlam boyutu adayını dev'de deneme
+
+`top_k_examples=2`, `top_k_knowledge=2`, `max_context_chars=9000` adayında dev bağlamı 119.117 karakterden 63.960'a indi. Tek GPU çalışmasında TP/FP/FN 38/20/12 (F1 0,704) oldu; varsayılan bağlamlı başka bir çalışmada 26/15/24 (F1 0,571) görüldü. Aynı dev örneklerinde çıktılar koşudan koşuya değiştiğinden, bu tekil fark küçültülmüş ayarı seçmeye yeterli değil. Üretim varsayılanını 4/4/14.000 olarak bıraktık; bağlam küçültme adımı denenmiş, kalite korunumu kanıtlanmamıştır. RAG sonuçlarını değerlendirirken prompt tokenı ve FP sayısını birlikte izleyin.
+
+### Eşleşmiş holdout taramaları — RTX 4060 Laptop GPU
+
+Aynı 10 holdout dosyası, aynı model (`qwen2.5-coder:7b`), BGE-M3 indeksi ve üç eşleşmiş seed (42/43/44) üzerinde hints açıkken RAG'li ve RAG'siz çalıştırıldı. Ollama `ollama ps` her analiz/embedding modelini `100% GPU` gösterdi; VRAM kullanımı yaklaşık 6 GB / 8 GB idi. RAG'siz ölçümde `context_chars=0` olması beklenir.
+
+| Koşul | Precision ort. ± std | Recall ort. ± std | F1 ort. ± std | TP / FP / FN (ort.) | Güvenli dosya FP (ort.) | Süre ort. |
+|---|---:|---:|---:|---:|---:|---:|
+| Hints, RAG yok | 0,724 ± 0,108 | 0,800 ± 0,000 | 0,756 ± 0,063 | 4 / 1,67 / 1 | 0,67 | 32,7 sn |
+| Hints + RAG | 0,556 ± 0,079 | 0,800 ± 0,000 | 0,652 ± 0,053 | 4 / 3,33 / 1 | 2,33 | 50,0 sn |
+
+Bu küçük holdout'ta RAG, beş zafiyetin dördünü her koşuda buldu; RAG'siz koşu da aynı dört etiketi buldu. RAG her tekrarda daha fazla yanlış alarm verdi ve ortalama süreyi artırdı; bu veri üzerinde RAG'ın uçtan uca iyileşme sağladığı sonucu çıkmıyor. Kaçırılan açık üç koşulda da C# CWE-639 örneğiydi. Bu bulgu, IDOR için doğrudan sahiplik kontrolü muhakemesi ve daha çeşitli framework örnekleri gerektiğini gösteriyor.
+
+Küçük örneklem nedeniyle standart sapmalar yalnızca bu üç çalışmanın gözlenen değişimini özetler; güven aralığı/istatistiksel anlamlılık iddiası değildir. Tam raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-*.json` altında yerel olarak tutuldu ve Git/zip'e alınmadı.
+
+### GPU / CPU durumu
+
+Sistem CPU'ya sabitlenmiş değil. Ollama modeli otomatik olarak GPU'ya offload ediyor; son benchmark serisi sırasında Qwen ve BGE için `100% GPU`, NVIDIA RTX 4060 Laptop'ta yaklaşık 6 GB / 8 GB bellek görüldü. CPU'da çalışan daha eski sonuçlarla bu GPU sürelerini aynı hız testi gibi kıyaslamayın.
+
+### Buradan sonraki teknik işler
+
+1. Holdout'u her CWE için en az 20 bağımsız zafiyetli örneğe ve eşleşmiş güvenli örneğe büyütün; mümkünse farklı repo ve framework'lerden alın.
+2. Özellikle CWE-639 için Python/JS/Java/C# framework bazlı sahiplik kontrolü testleri ekleyin. Bulgu kalitesi kadar güvenli karşı örneklerdeki FP'leri de izleyin.
+3. Context bütçesini ve retrieval ağırlıklarını yalnız dev'de tekrar seçin; tek denemeyle varsayılan değiştirmeyin.
+4. Holdout sonuçları değişken kaldığı için daha büyük veriyle en az 5 eşleşmiş GPU tekrarı yapın; per-CWE metriklerini de raporlayın.
+5. Bu haliyle proje ölçüm/öğrenme prototipidir; gerçek CI'da tek başına güvenlik kapısı olarak kullanılmamalıdır.

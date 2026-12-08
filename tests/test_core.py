@@ -65,6 +65,14 @@ class HintTests(unittest.TestCase):
     def test_safe_yaml_is_quiet(self):
         self.assertEqual(self.cwes("data = yaml.safe_load(body)", "python"), set())
 
+    def test_object_lookup_hints_authorization_review(self):
+        self.assertIn("CWE-639", self.cwes(
+            "document = await Document.findByPk(req.params.id);", "javascript"))
+        self.assertIn("CWE-639", self.cwes(
+            "row = db.execute('SELECT id FROM invoices WHERE id = ?', (invoice_id,))", "python"))
+        self.assertNotIn("CWE-639", self.cwes(
+            "row = db.execute('SELECT id FROM invoices WHERE id = ? AND user_id = ?', (invoice_id, uid))", "python"))
+
     def test_comment_lines_are_skipped(self):
         self.assertEqual(self.cwes("// eval(userInput)", "javascript"), set())
 

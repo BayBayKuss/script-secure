@@ -33,11 +33,23 @@ def knowledge_doc(rec: dict):
 
 
 def example_doc(rec: dict):
-    head = f"{rec['language']} {rec.get('framework') or ''} {rec['cwe']} {rec.get('cwe_name') or ''}: {rec['title']}"
-    return (rec["id"], f"{head}\n{rec['vulnerable_code']}", rec["vulnerable_code"],
-            _meta(language=rec["language"], framework=rec.get("framework"), cwe=rec["cwe"],
-                  severity=rec.get("severity"), title=rec["title"], source=rec["source"],
-                  record=json.dumps(rec, ensure_ascii=False)))
+    # Each curated vulnerable/fixed pair becomes two explicitly labeled retrieval records.
+    # Keep a single vulnerable record for sources without a reviewed fixed counterpart.
+    variants = [(rec, "vulnerable", rec["id"])]
+    if rec.get("source") == "curated" and rec.get("fixed_code"):
+        safe = {**rec, "id": f"{rec['id']}:safe", "vulnerable_code": rec["fixed_code"],
+                "vulnerable_lines": [], "fixed_code": "", "example_kind": "safe",
+                "title": f"Secure counterpart: {rec['title']}",
+                "explanation": f"Reviewed safe counterpart. {rec.get('fix', '')}"}
+        variants.append((safe, "safe", safe["id"]))
+    docs = []
+    for item, kind, doc_id in variants:
+        head = f"{kind} {item['language']} {item.get('framework') or ''} {item['cwe']} {item.get('cwe_name') or ''}: {item['title']}"
+        docs.append((doc_id, f"{head}\n{item['vulnerable_code']}", item["vulnerable_code"],
+                     _meta(language=item["language"], framework=item.get("framework"), cwe=item["cwe"],
+                           example_kind=kind, severity=item.get("severity"), title=item["title"], source=item["source"],
+                           record=json.dumps(item, ensure_ascii=False))))
+    return docs
 
 
 def cve_doc(rec: dict):
@@ -72,10 +84,11 @@ def ingest(cfg: dict, only: list[str] | None = None, console: Console | None = N
             filename, to_doc = SPEC[name]
             docs, seen = [], set()
             for rec in read_jsonl(processed / filename):
-                doc = to_doc(rec)
-                if doc[0] not in seen:
-                    seen.add(doc[0])
-                    docs.append(doc)
+                produced = to_doc(rec)
+                for doc in produced if name == "code_examples" else [produced]:
+                    if doc[0] not in seen:
+                        seen.add(doc[0])
+                        docs.append(doc)
             if not docs:
                 console.print(f"[yellow]{filename} missing or empty - run `build` first[/]")
                 continue

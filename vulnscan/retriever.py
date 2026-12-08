@@ -48,16 +48,17 @@ def rrf(lists: list[list[dict]], k: int = 60, weights: list[float] | None = None
 def _render_example(i: int, ex: dict) -> str:
     lang = ex.get("language", "")
     fence = FENCE.get(lang, "")
+    is_safe = ex.get("example_kind") == "safe"
     marked = set(ex.get("vulnerable_lines") or [])
     lines = ex["vulnerable_code"].rstrip("\n").splitlines()[:40]
     shown = [text + (f"  {comment_prefix(lang)} <-- vulnerable" if n in marked else "") for n, text in enumerate(lines, 1)]
     where = f"{lang}/{ex['framework']}" if ex.get("framework") else lang
-    parts = [f"[E{i}] {ex['cwe']} {ex.get('cwe_name') or ''} | {where} | {ex['source']}",
+    parts = [f"[E{i}] {'Secure counterexample' if is_safe else 'Known vulnerable example'} | {ex['cwe']} {ex.get('cwe_name') or ''} | {where} | {ex['source']}",
              f"Title: {ex['title']}",
-             f"Vulnerable:\n```{fence}\n" + "\n".join(shown) + "\n```"]
+             f"{'Secure' if is_safe else 'Vulnerable'} code:\n```{fence}\n" + "\n".join(shown) + "\n```"]
     if ex.get("explanation"):
         parts.append("Why: " + clip(ex["explanation"], 500))
-    if ex.get("fixed_code"):
+    if ex.get("fixed_code") and not is_safe:
         fixed = "\n".join(ex["fixed_code"].rstrip("\n").splitlines()[:30])
         parts.append(f"Secure version:\n```{fence}\n{fixed}\n```")
     return "\n".join(parts)
@@ -72,7 +73,7 @@ class RetrievedContext:
         blocks: list[str] = []
         budget = max_chars
         for header, items, render in (
-            ("### Similar known-vulnerable code examples", self.examples, _render_example),
+            ("### Similar vulnerable examples and secure counterexamples", self.examples, _render_example),
             ("### Relevant security knowledge", self.knowledge,
              lambda i, kn: f"[K{i}] {kn['title']} ({kn['source']})\n{clip(kn['text'], 1100)}"),
         ):
@@ -152,16 +153,16 @@ class Retriever:
             dense_global = self.store.query_many("code_examples", embeddings, 4)
             lexical = [self.store.bm25("code_examples", query, 6, where={"language": fam}) for query in queries]
             lists = dense_language + dense_global + lexical
-            # Retrieval-only evaluation favored BM25: keep dense hits as a semantic fallback while
-            # giving code-token overlap more influence. The two dense channels share half of the
-            # dense weight each (language-filtered + cross-language).
-            weights = [0.5] * len(queries) + [0.5] * len(queries) + [2.0] * len(queries)
+            # Dev retrieval ablation favored BM25: retain dense semantic fallback, but give exact
+            # code-token overlap four times the weight of either dense channel.
+            weights = [0.5] * len(queries) + [0.5] * len(queries) + [4.0] * len(queries)
             records = [r for r in (json.loads(h["metadata"].get("record") or "{}")
                                    for h in rrf(lists, weights=weights)) if r]
         else:
             embeddings, records = [], []
 
-        # Select only examples tied to a hinted CWE family; unrelated hits do not fill unused slots.
+        # Select only examples tied to a hinted CWE family; prefer paired safe + vulnerable
+        # evidence when available so the model can compare the security-relevant distinction.
         examples: list[dict] = []
         chosen: set[str] = set()
         for cwe in dict.fromkeys(h.cwe for h in hints):
@@ -169,8 +170,11 @@ class Retriever:
                 break
             candidates = [r for r in records if r["id"] not in chosen and same_family(r["cwe"], cwe)]
             # Prefer examples written in the target language; cross-language examples are fallback.
-            match = next((r for r in candidates if family(r.get("language", "")) == fam),
-                         candidates[0] if candidates else None)
+            local = [r for r in candidates if family(r.get("language", "")) == fam]
+            ordered = local + [r for r in candidates if r not in local]
+            safe_match = next((r for r in ordered if r.get("example_kind") == "safe"), None)
+            vuln_match = next((r for r in ordered if r.get("example_kind") != "safe"), None)
+            match = safe_match or vuln_match
             if match is None:                       # nothing similar enough in the fused list: ask by CWE
                 members = family_members(cwe)
                 where = {"cwe": members[0]} if len(members) == 1 else {"cwe": {"$in": members}}
@@ -179,6 +183,10 @@ class Retriever:
             if match and match["id"] not in chosen:
                 examples.append(match)
                 chosen.add(match["id"])
+            paired = vuln_match if match is safe_match else safe_match
+            if paired and len(examples) < self.k_examples and paired["id"] not in chosen:
+                examples.append(paired)
+                chosen.add(paired["id"])
         # 2) knowledge: CWE entries for hinted weaknesses, matching OWASP guidance, then pure semantic matches
         knowledge: list[dict] = []
         seen: set[str] = set()

@@ -51,6 +51,23 @@ def build_cases(cfg: dict) -> dict[str, list[dict]]:
     return labels
 
 
+def select_split(cfg: dict, labels: dict[str, list[dict]], split: str | None) -> dict[str, list[dict]]:
+    """Select whole source files from benchmark/splits.json; never split a file's labels."""
+    if not split or split == "all":
+        return labels
+    split_path = resolve(cfg["bench"].get("splits", "benchmark/splits.json"))
+    if not split_path.exists():
+        raise RuntimeError(f"split manifest missing: {split_path}")
+    manifest = json.loads(split_path.read_text(encoding="utf-8"))
+    if split not in manifest:
+        raise ValueError(f"unknown benchmark split {split!r}; available: {', '.join(manifest)}")
+    files = set(manifest[split])
+    unknown = files - labels.keys()
+    if unknown:
+        raise RuntimeError(f"split {split!r} references files absent from benchmark/src: {sorted(unknown)}")
+    return {rel: truth for rel, truth in labels.items() if rel in files}
+
+
 def _near(pred: dict, lines: list[int], tolerance: int) -> bool:
     return any(abs(pred["line"] - line) <= tolerance or pred["line"] <= line <= pred["end_line"] for line in lines)
 
@@ -122,9 +139,10 @@ def _mode(use_rag: bool, use_hints: bool) -> str:
 
 
 def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use_hints: bool = True,
-                  only: str | None = None, console: Console | None = None) -> dict:
+                  only: str | None = None, split: str | None = None, console: Console | None = None) -> dict:
     console = console or Console()
     labels = build_cases(cfg)
+    labels = select_split(cfg, labels, split)
     if only:
         labels = {rel: truth for rel, truth in labels.items() if only in rel}
     if not labels:

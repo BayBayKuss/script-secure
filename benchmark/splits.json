@@ -1,0 +1,36 @@
+{
+  "dev": [
+    "csharp/AccountControllerSafe.cs",
+    "csharp/OrdersController.cs",
+    "go/handlers_safe.go",
+    "go/main.go",
+    "java/DocumentController.java",
+    "java/ReportControllerSafe.java",
+    "java/sql_dev_safe.java",
+    "java/sql_dev_vuln.java",
+    "javascript/server.js",
+    "javascript/server_safe.js",
+    "php/admin.php",
+    "php/profile_safe.php",
+    "python/idor_dev_safe.py",
+    "python/idor_dev_vuln.py",
+    "python/notes_api_safe.py",
+    "python/path_dev_safe.py",
+    "python/path_dev_vuln.py",
+    "python/shop_api.py",
+    "ruby/documents_controller.rb",
+    "ruby/folders_controller_safe.rb"
+  ],
+  "holdout": [
+    "csharp/idor_holdout_safe.cs",
+    "csharp/idor_holdout_vuln.cs",
+    "java/path_holdout_safe.java",
+    "java/path_holdout_vuln.java",
+    "javascript/idor_holdout_safe.js",
+    "javascript/idor_holdout_vuln.js",
+    "javascript/xss_holdout_safe.js",
+    "javascript/xss_holdout_vuln.js",
+    "php/sql_holdout_safe.php",
+    "php/sql_holdout_vuln.php"
+  ]
+}

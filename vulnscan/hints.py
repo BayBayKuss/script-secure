@@ -366,6 +366,18 @@ RULES: list[Rule] = [
        "regex anchored with ^/$ (line anchors) instead of \\A/\\z"),
 
     # ------------------------------------------------------- all languages
+    # Object IDs from routes/forms need an ownership/tenant check before records are returned.
+    # These are investigation hints only; the LLM must inspect the surrounding authorization flow.
+    _r("py-object-lookup", "python", "CWE-639",
+       r"(?i)^(?!.*\b(owner|user|tenant)_id\b).*\b(select|execute|fetch|filter_by|filter|get_or_404)\b.*\b(id|pk)\b",
+       "object selected by identifier; verify ownership or tenant authorization",
+       require=r"\b(project|invoice|document|order|record|account)_(id|key)\b"),
+    _r("js-object-lookup", "javascript", "CWE-639",
+       r"(?i)\b(findByPk|findUnique|findFirst|findOne|findById)\s*\([^;]*(req\.(params|query|body)|request\.(params|query|body))",
+       "object selected by request identifier; verify ownership or tenant authorization"),
+    _r("java-object-lookup", "java", "CWE-639",
+       r"(?i)\b(findById|findOne|findByPk)\s*\([^;]*(request|pathvariable|\bid\b)",
+       "object selected by identifier; verify ownership or tenant authorization"),
     _r("secret-assign", ALL, "CWE-798",
        r"""(?i)\b(password|passwd|pwd|secret|secret_key|api_?key|access_?key|auth_?token|private_?key|client_secret|jwt_?secret|signing_?key)\w*["']?\]?\s*(=|:|:=|=>)\s*["'][^"'\s]{8,}["']""",
        "hard-coded credential"),
