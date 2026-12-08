@@ -58,7 +58,7 @@ flowchart LR
 Tarama adımları:
 1. Dosyalar bulunur, büyük dosyalar örtüşen satır numaralı parçalara bölünür (import satırları her parçaya bağlam olarak eklenir).
 2. **Sink ipuçları:** 134 regex kuralı riskli API çağrılarını (`execute(`, `shell=True`, `unserialize(`, `Runtime.exec` ...) işaretler. Bunlar bulgu **değildir**; LLM'e "bu satırlara özellikle bak" denir.
-3. **Hibrit retrieval:** her riskli satırın çevresi ve parçanın tamamı için yoğun vektör (dense) + BM25 araması yapılır, sonuçlar Reciprocal Rank Fusion ile birleşir. İpucundaki her zayıflık için en benzer açıklı kod örneği seçilir; ayrıca ilgili CWE açıklaması ve OWASP önerisi eklenir.
+3. **Hibrit retrieval:** her riskli satırın çevresi ve parçanın tamamı için yoğun vektör (dense) + BM25 araması yapılır, sonuçlar Reciprocal Rank Fusion ile birleşir. Dev ablation'ında BM25'e 4x ağırlık daha iyi MRR verdi. İpucundaki her zayıflık için en benzer açıklı kod örneği ve varsa güvenli karşı örnek seçilir; ayrıca ilgili CWE açıklaması ve OWASP önerisi eklenir.
 4. **LLM analizi:** model kaynak, sink ve doğrulama zincirini inceler. Cevabı Ollama'nın yapılandırılmış çıktı (JSON şeması) özelliğiyle verir: CWE, satır, önem, açıklama, exploit örneği, düzeltme ve güven.
 5. Parçalar arası tekrarlar elenir. Her bulguya vektör aramayla **benzer gerçek CVE'ler** (CISA KEV işaretiyle) eklenir.
 

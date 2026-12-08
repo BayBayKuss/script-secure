@@ -134,20 +134,27 @@ Bu sonuçla üretimde BM25 ağırlığı 2'den 4'e çıkarıldı; dense arama se
 
 ### Bağlam boyutu adayını dev'de deneme
 
-`top_k_examples=2`, `top_k_knowledge=2`, `max_context_chars=9000` adayında dev bağlamı 119.117 karakterden 63.960'a indi. Tek GPU çalışmasında TP/FP/FN 38/20/12 (F1 0,704) oldu; varsayılan bağlamlı başka bir çalışmada 26/15/24 (F1 0,571) görüldü. Aynı dev örneklerinde çıktılar koşudan koşuya değiştiğinden, bu tekil fark küçültülmüş ayarı seçmeye yeterli değil. Üretim varsayılanını 4/4/14.000 olarak bıraktık; bağlam küçültme adımı denenmiş, kalite korunumu kanıtlanmamıştır. RAG sonuçlarını değerlendirirken prompt tokenı ve FP sayısını birlikte izleyin.
+Kontrollü karşılaştırmada aynı dev seti, model, seed (42), `temperature=0.0` ve GPU ile iki bağlam profili çalıştırıldı. Değişenler yalnızca RAG kotası ve karakter bütçesiydi:
+
+| Profil | Örnek/knowledge/context | TP / FP / FN | Precision | Recall | F1 | Bağlam karakteri | Prompt tokenı | Süre |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Eski geniş profil | 4 / 4 / 14.000 | 39 / 15 / 11 | 0,722 | 0,780 | 0,750 | 118.854 | 54.790 | 394,3 sn |
+| Küçük profil | 2 / 2 / 9.000 | 39 / 10 / 11 | 0,796 | 0,780 | 0,788 | 63.960 | 42.363 | 359,6 sn |
+
+Küçük profil bağlam karakterini %46, prompt tokenını %23 azalttı; recall aynı kaldı, precision ve F1 yükseldi. Bu tek eşleşmiş dev deneyi kalite korunumu için önceki kıyaslardan daha güçlü kanıt sağlıyor. Bu nedenle `config.toml` varsayılanı 2/2/9.000 ve `temperature=0.0` yapıldı; sabit sıcaklık Qwen 2.5 Coder'ın GPU benchmark sonuçlarını tekrar etmeyi kolaylaştırıyor (`think=false`). Süre farkı yalnız bir çalışma olduğundan hız kazanımı kesin performans iddiası değildir.
 
 ### Eşleşmiş holdout taramaları — RTX 4060 Laptop GPU
 
-Aynı 10 holdout dosyası, aynı model (`qwen2.5-coder:7b`), BGE-M3 indeksi ve üç eşleşmiş seed (42/43/44) üzerinde hints açıkken RAG'li ve RAG'siz çalıştırıldı. Ollama `ollama ps` her analiz/embedding modelini `100% GPU` gösterdi; VRAM kullanımı yaklaşık 6 GB / 8 GB idi. RAG'siz ölçümde `context_chars=0` olması beklenir.
+Aynı 10 holdout dosyası, final profili (`top_k_examples=2`, `top_k_knowledge=2`, `max_context_chars=9000`, `temperature=0.0`), aynı model (`qwen2.5-coder:7b`), BGE-M3 indeksi ve üç eşleşmiş seed (42/43/44) üzerinde hints açıkken RAG'li ve RAG'siz çalıştırıldı. Ollama `ollama ps` her analiz/embedding modelini `100% GPU` gösterdi; VRAM kullanımı yaklaşık 6 GB / 8 GB idi. RAG'siz ölçümde `context_chars=0` olması beklenir.
 
 | Koşul | Precision ort. ± std | Recall ort. ± std | F1 ort. ± std | TP / FP / FN (ort.) | Güvenli dosya FP (ort.) | Süre ort. |
 |---|---:|---:|---:|---:|---:|---:|
-| Hints, RAG yok | 0,724 ± 0,108 | 0,800 ± 0,000 | 0,756 ± 0,063 | 4 / 1,67 / 1 | 0,67 | 32,7 sn |
-| Hints + RAG | 0,556 ± 0,079 | 0,800 ± 0,000 | 0,652 ± 0,053 | 4 / 3,33 / 1 | 2,33 | 50,0 sn |
+| Hints, RAG yok | 0,800 ± 0,000 | 0,800 ± 0,000 | 0,800 ± 0,000 | 4 / 1 / 1 | 0 | 27,5 ± 0,3 sn |
+| Hints + RAG | 0,800 ± 0,000 | 0,800 ± 0,000 | 0,800 ± 0,000 | 4 / 1 / 1 | 0 | 33,7 ± 0,5 sn |
 
-Bu küçük holdout'ta RAG, beş zafiyetin dördünü her koşuda buldu; RAG'siz koşu da aynı dört etiketi buldu. RAG her tekrarda daha fazla yanlış alarm verdi ve ortalama süreyi artırdı; bu veri üzerinde RAG'ın uçtan uca iyileşme sağladığı sonucu çıkmıyor. Kaçırılan açık üç koşulda da C# CWE-639 örneğiydi. Bu bulgu, IDOR için doğrudan sahiplik kontrolü muhakemesi ve daha çeşitli framework örnekleri gerektiğini gösteriyor.
+Bu küçük holdout'ta RAG, beş zafiyetin dördünü her koşuda buldu; RAG'siz koşu da aynı dört etiketi buldu. Final profilde precision/recall/F1 aynı kaldı; RAG ortalama süreyi 6,2 saniye artırdı. Burada uçtan uca kalite artışı gözlenmedi, fakat önceki geniş bağlam profilinde görülen yanlış alarm artışı final profilde yok. Kaçırılan açık üç koşuda da C# CWE-639 örneğiydi. Bu bulgu, IDOR için doğrudan sahiplik kontrolü muhakemesi ve daha çeşitli framework örnekleri gerektiğini gösteriyor.
 
-Küçük örneklem nedeniyle standart sapmalar yalnızca bu üç çalışmanın gözlenen değişimini özetler; güven aralığı/istatistiksel anlamlılık iddiası değildir. Tam raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-*.json` altında yerel olarak tutuldu ve Git/zip'e alınmadı.
+Küçük örneklem nedeniyle ± değerler n=3 için popülasyon standart sapmasıdır; güven aralığı/istatistiksel anlamlılık iddiası değildir. `temperature=0.0` ve `think=false` altında seed değişse de çıktılar aynı kaldı; sıfır metrik sapması model genelleme değişkenliğini değil, bu dar testin tekrarlanabilirliğini gösteriyor. Holdout daha önce eski bağlam profiliyle de incelendiği için final profil sonucu kör, bağımsız holdout değerlendirmesi değildir. Tam raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-*.json` altında yerel olarak tutuldu ve Git/zip'e alınmadı.
 
 ### GPU / CPU durumu
 
@@ -158,5 +165,5 @@ Sistem CPU'ya sabitlenmiş değil. Ollama modeli otomatik olarak GPU'ya offload 
 1. Holdout'u her CWE için en az 20 bağımsız zafiyetli örneğe ve eşleşmiş güvenli örneğe büyütün; mümkünse farklı repo ve framework'lerden alın.
 2. Özellikle CWE-639 için Python/JS/Java/C# framework bazlı sahiplik kontrolü testleri ekleyin. Bulgu kalitesi kadar güvenli karşı örneklerdeki FP'leri de izleyin.
 3. Context bütçesini ve retrieval ağırlıklarını yalnız dev'de tekrar seçin; tek denemeyle varsayılan değiştirmeyin.
-4. Holdout sonuçları değişken kaldığı için daha büyük veriyle en az 5 eşleşmiş GPU tekrarı yapın; per-CWE metriklerini de raporlayın.
+4. Bu holdout daha önce incelendiği için yeni, daha büyük ve dokunulmamış test reposu ayırın; orada en az 5 eşleşmiş GPU tekrarı ve per-CWE metrikleri raporlayın.
 5. Bu haliyle proje ölçüm/öğrenme prototipidir; gerçek CI'da tek başına güvenlik kapısı olarak kullanılmamalıdır.

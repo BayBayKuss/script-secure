@@ -7,7 +7,7 @@ embed_model = "bge-m3:latest"          # matches the committed/local Chroma inde
 embed_num_ctx = 4096                   # embedding context (documents are <= 4000 chars); saves ~3 GB VRAM
 num_ctx = 8192                         # tested prompt + answer context for the local 7B setup
 num_predict = 2048                     # hard cap to keep local benchmark runs bounded
-# temperature = 1.0                    # unset = model default; thinking models loop at low temperature
+temperature = 0.0                      # repeatable Qwen2.5-Coder output; think=false, so no reasoning loop
 seed = 42
 think = false                          # Qwen2.5-Coder uses the tested non-thinking mode
 timeout_s = 900
@@ -15,10 +15,10 @@ keep_alive = "20m"
 
 [rag]
 db_dir = "vectordb"
-top_k_examples = 4                     # similar vulnerable code examples per chunk
-top_k_knowledge = 4                    # CWE / OWASP knowledge snippets per chunk
+top_k_examples = 2                     # dev tuning: compact, CWE-matched vulnerable/safe examples
+top_k_knowledge = 2                     # dev tuning: limit unrelated guidance in the prompt
 top_k_cves = 3                         # similar real-world CVEs attached to each finding
-max_context_chars = 14000              # budget for retrieved text inside the prompt
+max_context_chars = 9000               # dev tuning: lower prompt size while preserving recall
 
 [scan]
 max_chunk_lines = 220
