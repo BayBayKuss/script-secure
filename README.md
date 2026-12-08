@@ -179,7 +179,7 @@ Bu eşleşmiş GPU koşusunda RAG beş ek açığı buldu; toplam ve güvenli do
 
 Son rapor `reports/bench_qwen2.5-coder-7b_hints_20261208-154423.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-155022.json` dosyalarındadır; `reports/` Git ve teslim ZIP'i dışında tutulur. Aynı testleri varsayılan config ile çalıştırmak için `ollama pull` ile iki modeli kurun, indeksi BGE-M3 ile hazırlayın:
 
-Bu tablo önceki 14 dosyalık ölçümdür. Güncel 30 dosyalık dev, yeni 50 dosyalık holdout ve üç eşleşmiş GPU tekrarı için [RAG iyileştirme raporunun §9 bölümüne](RAG_IMPROVEMENT_REPORT.md#9-yeni-holdout-v2-c-idor-ve-demo-doğrulaması) bakın. Yeni holdout beş CWE'den beşer açık etiketi içeriyor; bu kontrollü fixture seti genel ürün başarısı iddiası için yine sınırlıdır.
+Bu tablo önceki 14 dosyalık ölçümdür. Güncel dev/holdout ayrımı, hata analizi ve eşleşmiş GPU ölçümleri için [RAG iyileştirme raporunun §9–10 bölümlerine](RAG_IMPROVEMENT_REPORT.md#9-yeni-holdout-v2-c-idor-ve-demo-doğrulaması) bakın. Yeni holdout beş CWE'den beşer açık etiketi içeriyor; bu kontrollü fixture seti genel ürün başarısı iddiası için yine sınırlıdır.
 
 ```bash
 python -m vulnscan bench --model qwen2.5-coder:7b --no-rag

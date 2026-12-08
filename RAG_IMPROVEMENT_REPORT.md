@@ -1,6 +1,6 @@
 # RAG kalite ve hız iyileştirme kaydı
 
-Bu belge, RAG arama ve bağlam oluşturma katmanında yapılan ölçümleri kaydeder. Kod tarama benchmarkı için sabit koşul: `qwen2.5-coder:7b`, `bge-m3:latest`, `num_ctx=8192`, `num_predict=2048`, `think=false`, `seed=42`, ipuçları açık; 14 dosya / 47 etiket / 7 dil. Yerel JSON raporları `reports/` altında üretilir ve `.gitignore` nedeniyle Git'e eklenmez.
+Bu belge, RAG arama ve bağlam oluşturma katmanında yapılan ölçümleri kaydeder. Eski bölümlerde tarihli benchmark profilleri yer alır. Güncel temel profil: `qwen2.5-coder:7b`, `bge-m3:latest`, `num_ctx=8192`, `num_predict=2048`, `think=false`, sıcaklık 0, ipuçları açık. En güncel veri ayrımı ve eşleşmiş holdout ölçümü §9–10'dadır. Yerel JSON raporları `reports/` altında üretilir ve `.gitignore` nedeniyle Git'e eklenmez.
 
 ## 1. Ölçümün tekrarlanması
 
@@ -227,3 +227,49 @@ python -m vulnscan scan benchmark/src/python/shop_api.py --lang tr
 ```
 
 `context` çıktısı riskli satır ipuçlarını, CWE-89 için güvenli/açıklı karşı örnekleri ve CWE bilgilerini gösterdi. `scan` çıktısı 5 bulgu ve Markdown/JSON/SARIF raporları üretti. Bu bir demo örneğidir; 5 bulgu, dosyadaki tüm benchmark etiketlerinin bulunduğu anlamına gelmez.
+
+## 10. Hata analizi, dev prompt iyileştirmesi ve tekrar ölçümü
+
+### Önceki holdout hatalarının sınıflandırılması
+
+Önceki, prompt değişikliğinden önceki holdout v2 raporları dosya bazında incelendi. Bu holdout'tan kural türetip geliştirme yapılmadı; sınıflandırma yalnızca önceki ölçümün nedenlerini açıklamak içindir.
+
+| Hata örüntüsü | Gözlenen durum | Muhtemel hata türü |
+|---|---|---|
+| Güvenli sink'in riskli sanılması | Güvenli örneklerde allow-list ile sınırlandırılmış shell komutu, parametrik SQL, framework ile güvenli dosya sunumu gibi vakalarda CWE-78/89/22 uyarıları | Sink/API adına aşırı ağırlık verme; kaynak-sink akışındaki korumayı atlama |
+| Güvenli karşı örneğin yine alarm üretmesi | RAG bağlamında güvenli örnekler bulunmasına rağmen bazı güvenli dosyalarda yanlış alarm sürmesi | Örnekleri bağlam olarak görüp mevcut koddaki kontrolü doğrulamama; benzer CWE bilgisinin ankraj etkisi |
+| IDOR açıklamasının yanlış CWE'ye kayması | PHP IDOR örneğinde CWE-639 yerine CWE-601 alarmı ve aynı açık için FN | Zayıf CWE ayrımı ve eksik nesne sahipliği/tenant kontrolü muhakemesi |
+| IDOR'un tamamen kaçması | Go örneği iki koşulda; PHP örneği RAG koşulunda kaçtı | Çıktı satırını ve bulgu CWE'sini nesne bazlı yetkilendirme kusuruna bağlayamama |
+| Güvenli CWE-78 örneklerinde alarm | Birden fazla dilde doğrulanmış/sabit argümanlı komut çağrıları riskli sınıfa atandı | Güvensiz API ile gerçek saldırgan kontrollü argüman akışını ayırt edememe |
+
+Bu bulgular kontrol akışını ve exploit edilebilirliği açıkça doğrulayan daha kuvvetli bir analiz talimatını gerekçelendirdi. Geliştirme kuralı holdout çıktısından değil, aşağıdaki dev alt kümesindeki doğrudan kod incelemesinden çıkarıldı.
+
+### Prompt değişikliği ve geliştirme seti sonucu
+
+Dev'deki güvenli `notes_api_safe.py` örneğinde dinamik SQL identifier'ı kapalı `SORT_COLUMNS` allow-list'inden geliyor; dosya indirme `send_from_directory` kullanıyor; webhook hedefi izinli host'larla kısıtlı. Model bu kontrolleri gözden kaçırdığı için prompt'a, bulgudan önce aynı route içindeki kaynak-sink akışını ve kontrolü doğrulama; riskli API tek başına kanıt saymama; hangi kontrolün eksik/bypass edilebilir olduğunu belirtme talimatı eklendi.
+
+İlk, dar dev karşılaştırması aynı 6 Python dosyasını ve 8 etiketi kullandı:
+
+| Prompt profili / koşul | TP / FP / FN | F1 | Süre | Güvenli dosyadaki FP |
+|---|---:|---:|---:|---:|
+| Önceki prompt, no-RAG | 6 / 3 / 2 | 0,71 | 42,9 sn | 1 |
+| Önceki prompt, RAG+hints | 6 / 4 / 2 | 0,67 | 57,9 sn | 3 |
+| Yeni prompt, no-RAG | 5 / 1 / 3 | 0,71 | 31,3 sn | 0 |
+| Yeni prompt, RAG+hints | 6 / 1 / 2 | 0,80 | 41,7 sn | 1 |
+
+Yeni prompt ile bu alt kümede RAG koşulunun FP sayısı 4'ten 1'e indi ve F1 0,67'den 0,80'e çıktı; no-RAG F1'i 0,71 kaldı. Ancak recall 0,75 seviyesinde kaldı, no-RAG recall'ı 0,62'ye düştü. Yalnızca 6 Python dosyası olduğu, birkaç vaka sonucu kolayca değiştirebildiği için bu sonuç RAG'in genel olarak üstün olduğunu kanıtlamaz. Prompt holdout taramasından önce sabitlendi; holdout'a bakarak ek değişiklik yapılmayacak.
+
+### Yeni prompt ile eşleşmiş holdout GPU tekrarları
+
+Prompt adayı sabitlendikten sonra aynı 50 holdout dosyası, model (`qwen2.5-coder:7b`), RAG indeksi (`bge-m3:latest`), hints ayarı ve GPU profiliyle seed 42/43/44 üç eşleşmiş no-RAG/RAG koşusunda çalıştırıldı. Ollama süreç kontrolünde iki model de `100% GPU` olarak raporlandı; VRAM yaklaşık 6/8 GB idi. Altı çalışmada hata ve truncation yoktu.
+
+| Koşul | Precision | Recall | F1 | TP / FP / FN | Güvenli dosya FP | Ortalama süre ± pop. std | Prompt token ort. | Bağlam karakter ort. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Yeni prompt, hints, no-RAG | 0,840 | 0,840 | 0,840 | 21 / 4 / 4 | 2 | 136,5 ± 3,0 sn | 41.211 | 0 |
+| Yeni prompt, hints + RAG | 0,719 | 0,920 | 0,807 | 23 / 9 / 2 | 7 | 203,4 ± 6,2 sn | 71.085 | 134.818 |
+
+Her seed'de sayımlar aynıydı. Yeni prompt + RAG, no-RAG'e göre iki fazla açığı yakalayıp kaçırılan açık sayısını ikiden dörde düşürdü; buna karşılık beş fazla yanlış alarm üretti ve F1'i 0,033 düşürdü. RAG koşulu ortalama yaklaşık 67 saniye daha uzun sürdü ve prompt token sayısını yaklaşık %72 artırdı. En belirgin hata CWE-639'da: RAG dört açık etiketini buldu, iki yanlış alarm verdi, iki IDOR'u kaçırdı. Güvenli IDOR örneklerinde de iki fazla yetkilendirme alarmı üretildi. RAG ayrıca yanlış CWE sınıflandırması ve güvenli command/SQL örneklerinde uyarılar üretti.
+
+Bu yeni prompt dev alt kümesinde iyi görünmesine rağmen holdout'ta genel kazanım sağlamadı. Önceki §9'daki eski prompt sonuçlarıyla karşılaştırıldığında da yeni prompt altında no-RAG F1 0,873'ten 0,840'a, RAG F1 0,821'den 0,807'ye indi. Bu nedenle prompt adayı **kabul edilmedi ve `vulnscan/prompts.py` içinden geri alındı**; teslim edilen uygulama önceki prompt'u kullanır. §9 ve bu bölüm ayrı profilleri raporlar.
+
+Metodolojik sınır: holdout v2 daha önce §9'da eski prompt'la değerlendirilmişti; aynı holdout üzerinde aday prompt'un ölçümü yeni ve kör bir final test değildir. Bu karşılaştırma yalnızca adayın daha önceki çıktıya göre regresyonunu teşhis eder. Gelecekte prompt seçimi dev'de yapılmalı ve sonucu yeni, bağımsız depo/proje kaynaklı holdout'ta bir kez doğrulanmalıdır. Tekrarlardaki aynı sayımlar sıcaklık 0 koşulunun deterministikliğini gösterir; farklı veri kümelerindeki genellemeyi göstermez. Ham raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-22*.json` altındadır ve arşive alınmaz.
