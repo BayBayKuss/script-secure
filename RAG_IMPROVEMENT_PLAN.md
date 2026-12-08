@@ -296,6 +296,23 @@ Retrieval aracı safe/vulnerable çiftleri sorguluyor ve CWE ailesi ile hedef ö
 
 Bu sprintin ilk deneyleri mevcut küçük kontrollü dev ile OWASP Java subset'ini kullanır; 100 çift, yedi dil x beş CWE dengeli kapsama ve kaynak-grup bağımsız holdout hedefleri henüz elde edilmiş değildir. Bunlar mevcut uygulama kanıtı gibi sunulmamalıdır.
 
+### Hemen uygulanacak retrieval kalite turu (50 sorgu)
+
+Mevcut 109 metadata-proxy sorgusu, “CWE ve safe/vulnerable etiketi doğru mu?” sorusunu kabaca ölçüyor; dönen kodun aynı source/sink ve güvenlik kontrolü mekanizmasına gerçekten yararlı olup olmadığını ölçmüyor. İlk sonraki iş model veya embedding değiştirmek değil, bu boşluğu relevance judgement ile kapatmaktır.
+
+1. `scripts/prepare_retrieval_judgements.py --config config.toml` ile dev'den dengeli 25 vulnerable + 25 safe sorgu seç. Örnekler beş mevcut CWE ailesine dağıtılır; generator aynı sorgu için dense, BM25 ve 4x-BM25 RRF sonuçlarının birleşimini çıkarır.
+2. Kod içeren aday önizlemesini yalnızca ignore edilen `reports/retrieval_judgements_dev_candidates.jsonl` dosyasında tut. Script'in kod içermeyen anotasyon şablonu `reports/retrieval_judgements_dev_sheet.jsonl` dosyasına gider. Üç arama yönteminin birleşiminde 361 aday beklenmektedir; bunlar henüz relevance etiketi almış sayılmaz.
+3. İki gözden geçiren kişi, mümkünse her adayı bağımsız olarak `mechanism_relevance` 0–3 ölçeğinde puanlasın ve `kind_match` alanını ayrıca işaretlesin. 0 alakasız; 1 yalnız konu/CWE benzerliği; 2 aynı source/sink mekanizması ya da ilgili güvenli kontrol; 3 doğrudan aynı kod paterni ve uygulanabilir bağlamdır. Anlaşmazlıklar not edilip birlikte çözülsün. Tek gözden geçiren varsa bunu raporda “tek gözden geçirenli pilot” olarak belirt.
+4. Aynı dosyayı, bilinen vulnerable/safe pair'i ve bilinen aynı source group'u dışlayan ölçümü ayrı üret. Şu an bu 50 sorgunun yalnız 8'inde source group doğrulanmış durumda; 14 legacy fixture'ın kaynağı bilinmediği için bunları bağımsız kabul etme. Bilinmeyen kökenli sorgular için sonuçları ayrı göster veya leakage-free ölçüme dahil etme.
+5. Etiketler tamamlanınca relevance ≥2 için Recall@1/3/5 ve MRR; 0–3 dereceli etiketlerle nDCG@k hesapla. Safe query'lerde relevant safe counterexample bulma oranını ayrı ver. CWE, dil ve beklenen tür kırılımlarında örnek sayılarını mutlaka göster.
+6. Human-labelled sonuçta BM25, dense ve RRF sıralamalarından hangisinin mekanizmaya uygun aday getirdiğini seç. Ardından yalnızca seçilen 1–2 profili tam dev taramasında dene; TP/FP/FN, localization, safe-file FP, prompt tokenı ve süreyi aynı eşleşmiş koşullarda ölç. Metadata-proxy metriğindeki küçük fark tek başına varsayılan değiştirme gerekçesi değildir.
+
+**Turun tamamlanma kapısı:** 50 sorgunun ve adayların tüm relevance etiketleri gözden geçirilmiş, anlaşmazlıklar çözülmüş; kodsuz judgement dosyası (lisans/provenance kontrolüyle) ve yeniden üretilebilir skor raporu kayda geçmiş; self/pair/source-group dışlama görünümü ile bilinmeyen provenance sınırlaması açıkça belirtilmiş olmalıdır. Bu kapıdan önce “manual relevance ölçtük” veya “RAG retrieval iyileşti” denmemelidir.
+
+Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` nihai etiketleri üretir. Puanlar uzlaştırıldıktan sonra `python scripts/score_retrieval_judgements.py reports/retrieval_judgements_dev_sheet.jsonl --output reports/retrieval_judgements_dev_scores.json` komutu BM25/dense/RRF için pooled hit@1/3/5, MRR, graded nDCG ve puanlayıcı Cohen kappa'sı üretir. Bu ölçümler her yöntemin top-5 sonuçlarının birleşiminden oluşan yargılanmış havuz içindir; korpus genelindeki recall değildir. Eksik etiket varken komut varsayılan olarak durur.
+
+**Benchmark büyütme kararı:** Eldeki 30 dev dosyası ve 50 kontrollü holdout dosyası, beş CWE için küçük pilot/troubleshooting'e yeter; farklı proje ve şablonlara genellenebilir başarı iddiası için yeterli değildir. Human relevance turundan sonra en büyük hata hücrelerini (CWE × dil × framework × safe/vulnerable kontrol paterni) çıkar; yalnız eksik hücrelere lisansı ve provenance'ı doğrulanmış bağımsız örnekler ekle. Her küçük biriktiğinde bütün test setini yeniden rastgele büyütmek yerine yeni kaynak group'larıyla sabitlenmiş bir dev sürümü oluştur; holdout'u tuning dışında tut.
+
 ## 9. Açık kararlar ve şimdilik yapılmaması gerekenler
 
 - Hangi CWE'ler teslim kapsamının asıl hedefi? Şimdilik mevcut beş aile öncelikli; sonra repo içine yeni kategori eklemeden kullanıcı/hoca kapsamını teyit edin.

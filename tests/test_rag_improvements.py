@@ -199,6 +199,39 @@ class RetrievalTraceTests(unittest.TestCase):
         self.assertEqual(primary(1.0, 0.0), "pair")
         self.assertEqual(primary(0.0, 1.0), "pair:safe")
 
+    def test_adjudicated_retrieval_judgements_score_pooled_rankings_and_require_complete_labels(self):
+        import sys
+        sys.path.insert(0, str(resolve("scripts")))
+        from score_retrieval_judgements import score
+
+        def candidate(candidate_id, dense, bm25, hybrid, relevance, kind_match=True):
+            return {
+                "candidate_id": candidate_id,
+                "ranks": {"dense": dense, "bm25": bm25, "hybrid_bm25_4x": hybrid},
+                "adjudicated_mechanism_relevance": relevance,
+                "adjudicated_kind_match": kind_match,
+                "reviews": {
+                    "reviewer_1": {"mechanism_relevance": relevance},
+                    "reviewer_2": {"mechanism_relevance": relevance},
+                },
+            }
+
+        rows = [{
+            "query_id": "safe:CWE-89:python:case.py:0",
+            "query_cwe": "CWE-89", "query_language": "python", "expected_kind": "safe",
+            "candidates": [candidate("relevant", 2, 1, 1, 3), candidate("irrelevant", 1, 2, 2, 0)],
+        }]
+        report = score(rows)
+        self.assertEqual(report["by_method"]["bm25"]["hit@1"], 1.0)
+        self.assertEqual(report["by_method"]["dense"]["hit@1"], 0.0)
+        self.assertAlmostEqual(report["by_method"]["dense"]["ndcg"], 1 / 1.5849625007, places=3)
+        self.assertEqual(report["reviewer_agreement_cohen_kappa"], 1.0)
+        self.assertIn("not corpus-wide recall", report["metrics_scope"])
+
+        rows[0]["candidates"][0]["adjudicated_mechanism_relevance"] = None
+        with self.assertRaisesRegex(ValueError, "need adjudicated labels"):
+            score(rows)
+
     def test_unhinted_chunk_does_not_receive_unrelated_generic_knowledge(self):
         class FakeClient:
             def embed(self, model, texts):

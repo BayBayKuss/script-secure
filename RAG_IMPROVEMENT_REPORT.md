@@ -370,7 +370,7 @@ En iyi top-1 CWE-family sonucu ile doğru safe/vulnerable türü başarısı ayn
 
 Aynı yeni metriklerle `--split dev --include-safe-pairs` çalıştırması 63 sorgu üretti (55 vulnerable etiketli pencere ve hedef CWE'si tekil biçimde çıkarılabilen 8 paired-safe dosya). Bu dev ölçümünde hedef örnek türü Recall@1 BM25 için 0,667 (42/63), mevcut 4x-BM25 RRF için 0,635 (40/63); Recall@3 BM25 0,810, 4x RRF 0,778 oldu. CWE-family MRR ise BM25 0,801, 4x RRF 0,784'tür. Bu ölçüm, eski fusion tercihini dev'de yeniden incelemeye değer kılıyor; henüz üretim RAG ayarı değiştirilmedi. Bir sonraki karar, ranker farkını aynı dev örneklerinde tam taramaya taşıyıp TP/FP/FN, safe-file FP ve prompt maliyetini ölçtükten sonra verilecek.
 
-Dev sorgularında da relevance etiketi kod akışının elle derecelenmesine değil manifest CWE ve `example_kind` metadata'sına dayalıdır. Ayrıca legacy dev kaynak gruplarının 30 fixture için doğrulanmamış olması nedeniyle bu değerler kesin genelleme ölçüsü değildir; human judgement ve source-group exclusion işi açık kalır.
+Dev sorgularında da relevance etiketi kod akışının elle derecelenmesine değil manifest CWE ve `example_kind` metadata'sına dayalıdır. Ayrıca initial-commit'ten gelen 14 legacy dev fixture için source group doğrulanamamıştır; bu nedenle bu değerler kesin genelleme ölçüsü değildir. Human relevance judgement ve bilinen source-group kayıtlarını dışlayan ikinci ölçüm açık kalır.
 
 ### Çoklu CWE safe counterexample'larıyla genişletilmiş dev retrieval ölçümü
 
