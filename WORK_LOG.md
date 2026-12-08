@@ -271,3 +271,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - 50-vaka paired/safe-only/examples-only/knowledge-only ve prompt/schema profillerinin yerel JSON raporları ile 200 dosya trace'i `reports/` altında; GPL-2.0 veri, trace ve ham rapor Git/ZIP'e alınmaz. RRF veya pair-selection varsayılanı değiştirilmedi; retrieval relevance puanlaması hâlâ insan incelemesi bekliyor.
 - Bu adımda grounding prompt ve source zorunluluğu için config/schema desteği eklendi; tam unit test paketi 40 testle geçti. Sonraki adım: report/plan güncel tut, ZIP'i yenile ve sadece yeniden üretilebilir kaynakları push et.
 - OWASP adapter'i gelecek ölçümlerde merged config hash, proje commit/dirty durumu ve sabit örnek manifesti hash'ini otomatik raporlayacak şekilde genişletildi. 200-vaka ölçümünün gerçekleştiği commit/config/sample hash'i `RAG_IMPROVEMENT_REPORT.md`'ye geçmiş ölçüm kaydı olarak eklendi.
+
+## 2026-12-09 — Java SQLi retrieval korpus deneyi
+
+- CWE-89 retrieval trace'inde tek bir JDBC safe/vulnerable çiftin tekrarlandığı görüldü. Java curated korpusa sabit guard koşulunda request değerinin erişilemez kaldığı safe karşı-örnek ve eşleşmiş vulnerable branch örneği eklendi. Build sonrası 109 curated pair / 767 embedded code-example kaydı oluştu; index yeniden kuruldu.
+- Trace, `java-jdbc-sqli-constant-guard` çiftinin SQLi vakalarında üst sıralara geldiğini doğruladı.
+- Aynı 50 OWASP CWE-89 dev vakasında paired-RAG tekrarlandı: 22/20/3 TP/FP/FN, F1 0,6567, safe-file FP 20/25. Önceki paired-RAG 25/25/0, F1 0,6667 ve 25 safe FP; no-RAG 21/22/4, F1 0,6176 ve 20 safe FP idi.
+- Vaka bazında beş safe yanlış alarm temizlendi, üç vulnerable doğru alarm kaybedildi. Bu nedenle örnek çeşitliliği / precision-recall tradeoff'u olarak raporlandı; varsayılan retrieval seçimi değiştirilmedi ve genel iyileşme iddiası yapılmadı.
+- Sonraki kabul kapısı plana eklendi: güncel index ile eşleşmiş 200-file tekrar, vaka gerekçesi incelemesi ve bağımsız source-group SQLi ölçümü.

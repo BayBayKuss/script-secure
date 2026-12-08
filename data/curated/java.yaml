@@ -36,6 +36,56 @@
   fix: >-
     Use PreparedStatement placeholders and setString / setInt for every value.
 
+- id: java-jdbc-sqli-constant-guard
+  language: java
+  framework: servlet
+  cwe: CWE-89
+  severity: high
+  title: SQL string concatenation with an unreachable request-value branch
+  vulnerable: |
+    public List<User> findUser(HttpServletRequest request) throws SQLException {
+        String name = request.getParameter("name");
+        String mode = request.getParameter("mode");
+        String selected;
+        if ("guest".equals(mode)) {
+            selected = "guest";
+        } else {
+            selected = name;
+        }
+        String sql = "SELECT id, name FROM users WHERE name = '" + selected + "'"; // VULN
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet results = statement.executeQuery(sql)) {
+            return mapUsers(results);
+        }
+    }
+  fixed: |
+    public List<User> findUser(HttpServletRequest request) throws SQLException {
+        String name = request.getParameter("name");
+        String selected = "guest";
+        int constantCheck = (7 * 42) - 86;
+        if (constantCheck > 200) {
+            selected = "guest";
+        } else {
+            selected = name;
+        }
+        String sql = "SELECT id, name FROM users WHERE name = '" + selected + "'";
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet results = statement.executeQuery(sql)) {
+            return mapUsers(results);
+        }
+    }
+  explanation: >-
+    In the vulnerable code, request-controlled mode can select name and that value is concatenated into SQL.
+    In the secure counterpart, the constant condition is always true, so the request value cannot reach SQL;
+    the query string is constant even though it still uses Statement and concatenation.
+  exploit: >-
+    GET /users?mode=custom&name=x'%20OR%20'1'='1
+  fix: >-
+    Prefer PreparedStatement for dynamic values. Do not rely on a security branch unless its condition and
+    value flow are demonstrably controlled and stable.
+
 - id: java-jpql-concat
   language: java
   framework: jpa
