@@ -1,6 +1,8 @@
 """Prompt templates and the JSON schema the analysis model must follow."""
 from __future__ import annotations
 
+import copy
+
 from .languages import FENCE
 
 LANG_NAMES = {"en": "English", "tr": "Turkish"}
@@ -53,8 +55,22 @@ FINDINGS_SCHEMA = {
 }
 
 
-def system_prompt(out_language: str = "en") -> str:
-    return SYSTEM_PROMPT.replace("__LANGUAGE__", LANG_NAMES.get(out_language, "English"))
+def findings_schema(require_source: bool = False) -> dict:
+    """Return the output schema, optionally requiring a named untrusted input source."""
+    schema = copy.deepcopy(FINDINGS_SCHEMA)
+    if require_source:
+        item_schema = schema["properties"]["findings"]["items"]
+        item_schema["required"].append("source")
+        item_schema["properties"]["source"]["minLength"] = 1
+    return schema
+
+
+def system_prompt(out_language: str = "en", grounding_instructions: str = "") -> str:
+    prompt = SYSTEM_PROMPT.replace("__LANGUAGE__", LANG_NAMES.get(out_language, "English"))
+    grounding_instructions = grounding_instructions.strip()
+    if grounding_instructions:
+        prompt += "\n\nAdditional evidence-grounding instructions:\n" + grounding_instructions
+    return prompt
 
 
 def build_user_prompt(*, path: str, language: str, numbered_code: str, start: int, end: int, total: int,
@@ -74,8 +90,8 @@ def build_user_prompt(*, path: str, language: str, numbered_code: str, start: in
     return "\n\n".join(parts)
 
 
-def build_messages(*, out_language: str = "en", **kwargs) -> list[dict]:
+def build_messages(*, out_language: str = "en", grounding_instructions: str = "", **kwargs) -> list[dict]:
     return [
-        {"role": "system", "content": system_prompt(out_language)},
+        {"role": "system", "content": system_prompt(out_language, grounding_instructions)},
         {"role": "user", "content": build_user_prompt(**kwargs)},
     ]

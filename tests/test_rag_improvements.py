@@ -140,6 +140,27 @@ class SplitTests(unittest.TestCase):
 
 
 class RetrievalTraceTests(unittest.TestCase):
+    def test_grounding_instructions_are_optional_system_prompt_content(self):
+        from vulnscan.prompts import build_messages
+
+        kwargs = {"path": "example.java", "language": "java", "numbered_code": "1 | x();",
+                  "start": 1, "end": 1, "total": 1}
+        baseline = build_messages(**kwargs)
+        candidate = build_messages(**kwargs, grounding_instructions="Trace concrete source to sink.")
+        self.assertNotIn("Trace concrete source to sink", baseline[0]["content"])
+        self.assertIn("Trace concrete source to sink", candidate[0]["content"])
+        self.assertEqual(baseline[1], candidate[1])
+
+    def test_finding_source_can_be_required_without_mutating_default_schema(self):
+        from vulnscan.prompts import findings_schema
+
+        default = findings_schema()
+        required = findings_schema(require_source=True)
+        self.assertNotIn("source", default["properties"]["findings"]["items"]["required"])
+        self.assertIn("source", required["properties"]["findings"]["items"]["required"])
+        self.assertEqual(required["properties"]["findings"]["items"]["properties"]["source"]["minLength"], 1)
+        self.assertNotIn("minLength", default["properties"]["findings"]["items"]["properties"]["source"])
+
     def test_local_retrieval_review_ui_escapes_embedded_code_and_includes_both_review_slots(self):
         import sys
         sys.path.insert(0, str(resolve("scripts")))

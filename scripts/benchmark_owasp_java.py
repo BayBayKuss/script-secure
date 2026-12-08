@@ -14,6 +14,7 @@ import csv
 import hashlib
 import json
 import sys
+import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from rich.console import Console
 
-from vulnscan.config import load_config, resolve
+from vulnscan.config import ROOT, load_config, resolve
 from vulnscan.cwe_groups import same_family
 from vulnscan.scanner import Scanner
 
@@ -139,8 +140,17 @@ def main() -> int:
     revision = ""
     git_dir = dataset / ".git"
     if git_dir.exists():
-        import subprocess
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dataset, text=True).strip()
+
+    try:
+        project_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                                    stderr=subprocess.DEVNULL, text=True).strip()
+        project_dirty = bool(subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"],
+                                                     cwd=ROOT, stderr=subprocess.DEVNULL, text=True).strip())
+    except (OSError, subprocess.CalledProcessError):
+        project_revision, project_dirty = None, None
+    config_hash = hashlib.sha256(json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str)
+                                  .encode("utf-8")).hexdigest()
 
     output_dir = resolve(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -149,6 +159,7 @@ def main() -> int:
     manifest_path.write_text("".join(json.dumps({**case, "path": case["path"].relative_to(dataset).as_posix(),
                                                   "source_revision": revision}, ensure_ascii=False) + "\n"
                                     for case in cases), encoding="utf-8")
+    manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     conditions = [args.condition] if args.condition != "both" else ["no-rag", "rag"]
     reports = {}
     for condition in conditions:
@@ -165,6 +176,8 @@ def main() -> int:
         report = {
             "model": scan.model, "embed_model": scan.embed_model, "condition": condition,
             "dataset": "OWASP BenchmarkJava 1.2", "dataset_revision": revision,
+            "project_revision": project_revision, "project_tracked_tree_dirty": project_dirty,
+            "config_sha256": config_hash, "sample_manifest_sha256": manifest_hash,
             "dataset_license": "GPL-2.0 (external files are not redistributed by this project)",
             "evaluation_unit": "file-level expectedresults label; no line-localization claim",
             "split_role": "development only; single upstream dataset group",

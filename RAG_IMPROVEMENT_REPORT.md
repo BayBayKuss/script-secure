@@ -396,3 +396,35 @@ Dev retrieval pilotunda BM25'in metadata-proxy örnek-türü Recall@1'i mevcut 4
 Bu tek eşleşmiş dev çalıştırmasında iki RAG ranking profili aynı tarama sayımlarını verdi; BM25-only ana ranking RAG/no-RAG farkını değiştirmedi. Her iki RAG koşulu no-RAG'e göre +4 TP, -3 FP, -4 FN ve +0,064 F1 gösterdi; safe-file FP 12'den 9'a indi. RAG yaklaşık 14,7K daha fazla prompt tokenı ve 66,6K context karakteri ekledi. Tek zamanlama tekrarından BM25-only'nin daha hızlı olduğu sonucu çıkarılmamalıdır.
 
 Sonuç: BM25-only değişikliği retrieval-only proxy'sinde daha iyi görünse de tam tarama kazanımı getirmedi; bu nedenle varsayılan RRF ağırlıkları **değiştirilmedi**. Bu iç dev sonucu tuning kanıtıdır, final/bağımsız sonuç değildir. Daha güçlü safe/vulnerable human relevance judgement'ı, initial-commit 14 dosyasında source group'u belirsizliği, birden çok tekrar ve yeni bağımsız kaynak holdout'u bekliyor. Git kökeni taramasındaki diğer 16 dev fixture'ın 8 pair'i source/sink/mitigation açısından da elle incelendi; tüm 80 fixture için code-flow metadata review tamamlandı. Ham raporlar yerel `reports/bench_qwen2.5-coder-7b_{hints,rag-hints}_20261209-000614.json`, `...001259.json`, `...001911.json` adlarıyla bulunur; arşivlenmez.
+
+## 13. OWASP BenchmarkJava 200 dosyalık eşleşmiş RAG ve SQLi ablation'ları
+
+Küçük 40 dosyalık ilk pilotun ardından aynı OWASP BenchmarkJava v1.2 kaynağından dört CWE için 25 vulnerable + 25 safe dosya seçildi (200 dosya toplam). No-RAG ve varsayılan paired-RAG koşuları aynı deterministik vaka manifestini, model (`qwen2.5-coder:7b`), prompt, hint kuralları ve GPU kullanımıyla çalıştırdı. Upstream revision `cf1a3e951c25e07dee587d5d6f5474f22f81928c`; değerlendirme birimi dosya düzeyindeki `expectedresults-1.2.csv` etiketidir. Bu tek Java kaynağı geliştirme ölçümüdür; satır-localization veya bağımsız holdout sonucu değildir. GPL-2.0 kaynak kodu yalnız yerel `data/external/` dizininde tutuldu.
+
+Bu koşular proje commit'i `6563c730282acab7cd34155a2654708b8bc5c48d` ve varsayılan `config.toml` SHA-256 `e965cedf709a788ff2f4e64de1c1aec358cd443b44c13f8ccdebb5fc681be5dd` üzerindedir. Sabit seçilmiş vaka manifesti SHA-256 `c313cd99bea6332071fe3b96d61ac4698284d721d74aacc7117e7cc783a9c691`. OWASP adapter'i bundan sonra config, project revision/dirty durumu ve sample manifest hash'ini raporlara otomatik ekleyecek.
+
+| Koşul | TP / FP / FN | Precision | Recall | F1 | Safe-file FP / 100 | Prompt tokenı | Context karakteri | Süre |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hints, no-RAG | 79 / 75 / 21 | 0,5130 | 0,7900 | 0,6220 | 67 | 327.201 | 0 | 1.125,8 sn |
+| Hints + paired RAG | 83 / 78 / 17 | 0,5155 | 0,8300 | 0,6360 | 72 | 391.162 | 311.357 | 1.221,9 sn |
+
+Bu ölçümde RAG +4 doğru bulgu, +3 yanlış alarm, -4 kaçırılan bulgu ve +0,0140 F1 verdi. Beş ilave güvenli dosyada en az bir yanlış bulgu oluştu; prompt tokenı 63.961 arttı ve tek koşu süresi 96,1 saniye uzadı. Kazançların tamamı CWE-89 hücresindedir; CWE-22, CWE-78 ve CWE-79 TP/FP/FN hücreleri değişmedi. CWE-89'da no-RAG 21/22/4 (20 safe-file FP), paired RAG 25/25/0 (25 safe-file FP) oldu.
+
+### CWE-89 için 50 aynı dosyada örnek ve knowledge ablation'ı
+
+Her profil aynı 25 vulnerable + 25 safe OWASP SQLi dosyasını kullandı; varsayılan dışındaki ayarlar yalnız tabloda belirtilen tek farkı taşıdı.
+
+| Profil | Değişen ayar | TP / FP / FN | F1 | Safe-file FP / 25 | Prompt tokenı | Context karakteri |
+|---|---|---:|---:|---:|---:|---:|
+| Paired RAG | Varsayılan: safe + vulnerable örnek, knowledge açık | 25 / 25 / 0 | 0,6667 | 25 | 102.357 | 90.095 |
+| Safe-only | Yalnız örnek seçimi `safe_only` | 25 / 25 / 0 | 0,6667 | 25 | 102.357 | 90.095 |
+| Örnekler-only | `top_k_knowledge=0` | 25 / 25 / 0 | 0,6667 | 25 | 102.296 | 90.464 |
+| Knowledge-only | `top_k_examples=0` | 23 / 23 / 2 | 0,6479 | 23 | 94.745 | 51.052 |
+| Grounding yönergesi | Paired RAG'e source-to-sink doğrulama yönergesi eklendi | 25 / 25 / 0 | 0,6667 | 25 | 118.779 | 141.604 |
+| Source zorunlu şeması | Paired RAG'de `source` alanı zorunlu ve boş olamaz | 25 / 25 / 0 | 0,6667 | 25 | 112.829 | 141.604 |
+
+Safe-only ve örnekler-only profilinin 25 safe dosyanın tamamındaki yanlış alarmları azaltmaması, retrieved secure counterexample'ların tek başına yeterli olmadığını gösteriyor. Knowledge-only profili iki safe alarmı ve iki doğru TP'yi azalttı; F1 de geriledi. Grounding yönergesi finding sayısını değiştirmedi. `source` alanını şemada zorunlu yapmak 50 finding'in tamamına kaynak metni yazdırdı; fakat 25 safe SQLi yanlış alarmı da kaldı. Bu nedenle boş source alanı ölçümünde kullanılabilir bir post-filter değildir ve source zorunluluğu şu an varsayılan yapılmadı.
+
+Trace'te 200 dosyanın 84'ünde Java CWE hint'i vardı; bu chunk'ların hepsinde code examples ve CWE knowledge seçildi. Özellikle CWE-89'daki beş yeni safe-file false positive, `PreparedStatement`/bound parameter kullanmasına rağmen modelin bir input'un SQL sink'e ulaştığını varsaydığı vakalardı; örnekler ve CWE etiketi source-to-sink kanıtı olarak kullanılamaz. İlgili 50 dosyanın profil raporları, 200-vaka manifesti ve trace `reports/` altındadır ve teslim arşivine eklenmez.
+
+**Karar:** Üretim RRF ağırlıkları ve varsayılan paired seçimi değişmedi. 200 dosyalık sonuç RAG'in recall'ı yükseltebildiğine dair daha büyük bir geliştirme sinyali verdi, fakat safe-file FP ve token maliyeti de arttı. RAG'in genel olarak iyileştiği iddiası çıkarılamaz. Sonraki işler: 50 dev sorgusunun relevance puanlamasını tamamlamak; RAG safe false-positive trace'lerini daha büyük, kaynak-grubu ayrılmış veride incelemek; yeni bir prompt/reranker/context profili önermeden önce aynı paired ölçüm kapılarını uygulamak.

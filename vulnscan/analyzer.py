@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 
 from .hints import Hint, format_hints
 from .ollama_client import OllamaClient, OllamaError
-from .prompts import FINDINGS_SCHEMA, build_messages
+from .prompts import build_messages, findings_schema
 
 CWE_RE = re.compile(r"CWE[-_ ]?(\d+)", re.I)
 SEVERITIES = ("critical", "high", "medium", "low")
@@ -93,6 +93,8 @@ class Analyzer:
         self.think = o["think"]
         self.min_confidence = cfg["scan"]["min_confidence"]
         self.max_context_chars = cfg["rag"]["max_context_chars"]
+        self.grounding_instructions = cfg["rag"].get("grounding_instructions", "")
+        self.require_source_for_finding = cfg["rag"].get("require_source_for_finding", False)
         # presence_penalty 0: a positive value penalizes repeated JSON tokens (quotes, braces) and breaks the
         # structured output. Temperature stays at the model default unless configured: thinking models loop at
         # low temperatures ("Wait, I should check ..." until num_predict is exhausted).
@@ -104,7 +106,8 @@ class Analyzer:
     def analyze(self, *, rel_path: str, language: str, numbered: str, start: int, end: int, total: int,
                 hints: list[Hint], context_text: str = "", lines: list[str] | None = None) -> tuple[list[Finding], dict]:
         messages = build_messages(
-            out_language=self.out_language, path=rel_path, language=language, numbered_code=numbered,
+            out_language=self.out_language, grounding_instructions=self.grounding_instructions,
+            path=rel_path, language=language, numbered_code=numbered,
             start=start, end=end, total=total,
             hints_text=format_hints(hints) if self.use_hints else "",
             context_text=context_text,
@@ -114,7 +117,7 @@ class Analyzer:
             # Ollama aborts degenerate generations ("token repeat limit reached"); a new seed usually avoids the loop
             options = dict(self.options, seed=self.options["seed"] + attempt)
             try:
-                result = self.client.chat(self.model, messages, schema=FINDINGS_SCHEMA, think=self.think,
+                result = self.client.chat(self.model, messages, schema=findings_schema(self.require_source_for_finding), think=self.think,
                                           options=options)
                 break
             except OllamaError as exc:

@@ -39,6 +39,8 @@ DEFAULTS: dict = {
         "top_k_knowledge": 4,
         "top_k_cves": 3,
         "max_context_chars": 14000,
+        "grounding_instructions": "",
+        "require_source_for_finding": False,
     },
     "scan": {
         "max_chunk_lines": 220,
