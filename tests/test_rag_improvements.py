@@ -140,6 +140,28 @@ class SplitTests(unittest.TestCase):
 
 
 class RetrievalTraceTests(unittest.TestCase):
+    def test_local_retrieval_review_ui_escapes_embedded_code_and_includes_both_review_slots(self):
+        import sys
+        sys.path.insert(0, str(resolve("scripts")))
+        from build_retrieval_review_ui import render
+
+        sheet = [{"query_id": "vulnerable:CWE-89:python:case.py:1", "query_language": "python",
+                  "query_cwe": "CWE-89", "expected_kind": "vulnerable", "query_flow": {},
+                  "candidates": [{"candidate_id": "candidate", "ranks": {"dense": 1, "bm25": 1,
+                                   "hybrid_bm25_4x": 1}, "reviews": {
+                                       "reviewer_1": {"mechanism_relevance": None, "kind_match": None, "note": ""},
+                                       "reviewer_2": {"mechanism_relevance": None, "kind_match": None, "note": ""}},
+                                   "adjudicated_mechanism_relevance": None, "adjudicated_kind_match": None,
+                                   "reviewer_note": ""}]}]
+        previews = [{"query_id": sheet[0]["query_id"], "query_code": "print('</script><script>bad</script>')",
+                     "query_flow": {}, "candidates": [{"id": "candidate", "code": "db.query(x)",
+                                    "explanation": "", "fix": ""}]}]
+        html = render(sheet, previews)
+        self.assertIn("reviewer_1", html)
+        self.assertIn("reviewer_2", html)
+        self.assertNotIn("</script><script>bad", html)
+        self.assertIn("\\u003c/script>", html)
+
     def test_retrieval_metrics_require_matching_safe_or_vulnerable_example_kind(self):
         import sys
         sys.path.insert(0, str(resolve("scripts")))
