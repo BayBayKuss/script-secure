@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import shutil
+import subprocess
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +14,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from .config import resolve
+from .config import ROOT, resolve
 from .cwe_groups import same_family
 from .languages import detect_language
 from .markers import strip_markers
@@ -133,13 +135,54 @@ def prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
     return precision, recall, f1
 
 
+def benchmark_provenance(cfg: dict, labels: dict[str, list[dict]], split: str | None) -> dict:
+    """Stable hashes and dataset composition to make each benchmark JSON auditable."""
+    config_bytes = json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    corpus_hash = hashlib.sha256()
+    source_root = resolve(cfg["bench"]["src_dir"])
+    by_language: dict[str, int] = defaultdict(int)
+    by_cwe: dict[str, int] = defaultdict(int)
+    safe_files = 0
+    for rel, findings in sorted(labels.items()):
+        raw = (source_root / rel).read_bytes()
+        corpus_hash.update(rel.encode("utf-8") + b"\0" + raw + b"\0")
+        by_language[rel.split("/", 1)[0]] += 1
+        if not findings:
+            safe_files += 1
+        for item in findings:
+            by_cwe[item["cwe"]] += 1
+    manifest_path = resolve(cfg["bench"].get("manifest", "benchmark/manifest.jsonl"))
+    manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest() if manifest_path.is_file() else None
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, stderr=subprocess.DEVNULL,
+                                         text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"],
+                                              cwd=ROOT, stderr=subprocess.DEVNULL, text=True).strip())
+    except (OSError, subprocess.CalledProcessError):
+        commit, dirty = None, None
+    return {
+        "split": split or "all",
+        "git_commit": commit,
+        "git_tracked_tree_dirty": dirty,
+        "config_sha256": hashlib.sha256(config_bytes).hexdigest(),
+        "corpus_sha256": corpus_hash.hexdigest(),
+        "manifest_sha256": manifest_hash,
+        "dataset": {
+            "files_by_language": dict(sorted(by_language.items())),
+            "vulnerabilities_by_cwe": dict(sorted(by_cwe.items())),
+            "safe_files": safe_files,
+        },
+    }
+
+
 def _mode(use_rag: bool, use_hints: bool) -> str:
     return {(True, True): "rag+hints", (True, False): "rag", (False, True): "hints", (False, False): "llm-only"}[
         (use_rag, use_hints)]
 
 
 def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use_hints: bool = True,
-                  only: str | None = None, split: str | None = None, console: Console | None = None) -> dict:
+                  only: str | None = None, split: str | None = None, console: Console | None = None,
+                  retrieval_trace: str | Path | None = None) -> dict:
     console = console or Console()
     labels = build_cases(cfg)
     labels = select_split(cfg, labels, split)
@@ -152,13 +195,18 @@ def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use
     mode = _mode(use_rag, use_hints)
     console.print(f"[bold]benchmark[/] {len(labels)} files, {sum(len(v) for v in labels.values())} labelled "
                   f"vulnerabilities | model {escape(scanner.model)} | mode {mode}")
-    result = scanner.scan(cases, files=[cases / rel for rel in labels])
+    trace_path = resolve(retrieval_trace) if retrieval_trace else None
+    if trace_path and not use_rag:
+        raise ValueError("retrieval trace requires RAG to be enabled")
+    result = scanner.scan(cases, files=[cases / rel for rel in labels], retrieval_trace=trace_path)
     metrics = score([f.to_dict() for f in result.findings], labels, cfg["bench"]["line_tolerance"])
     report = {
         "model": scanner.model, "embed_model": result.embed_model, "mode": mode,
         "created": datetime.now().isoformat(timespec="seconds"), "files": len(labels),
+        **benchmark_provenance(cfg, labels, split),
         "seconds": result.seconds, "llm_seconds": result.llm_seconds,
         "retrieval_seconds": result.retrieval_seconds,
+        "retrieval_trace": str(trace_path) if trace_path else None,
         "prompt_tokens": sum(c.get("prompt_tokens", 0) for c in result.chunk_stats),
         "context_chars": sum(c.get("context_chars", 0) for c in result.chunk_stats),
         "output_tokens": result.output_tokens,

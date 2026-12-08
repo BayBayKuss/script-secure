@@ -211,7 +211,7 @@ def cmd_bench(args, cfg, con: Console) -> int:
     from .evaluate import run_benchmark
 
     run_benchmark(cfg, model=args.model, use_rag=not args.no_rag, use_hints=not args.no_hints,
-                  only=args.only, split=args.split, console=con)
+                  only=args.only, split=args.split, console=con, retrieval_trace=args.retrieval_trace)
     return 0
 
 
@@ -261,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--only", help="substring filter on benchmark file paths, e.g. python/")
     p.add_argument("--split", choices=["dev", "holdout", "all"], default="all",
                    help="whole-file split from benchmark/splits.json")
+    p.add_argument("--retrieval-trace", help="write per-chunk retrieval rankings and selections as JSONL")
     p = sub.add_parser("compare", help="compare benchmark runs (default: all reports/bench_*.json)")
     p.add_argument("files", nargs="*")
 

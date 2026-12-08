@@ -160,12 +160,14 @@ Ollama gerektirmeyen birim testleri (işaretler, JSON kurtarma, ipuçları, puan
 `benchmark/src/` içinde 7 dilde, aynı işi yapan **açıklı** ve **güvenli** backend test dosyaları var
 (80 dosya, 80 etiketli açık). Etiketler `// VULN:CWE-89` gibi satır sonu işaretleri. `bench` komutu bu işaretleri
 silip `benchmark/cases/` altına temiz kopyalar ve `benchmark/labels.json` üretir. `benchmark/splits.json`
-dosya bazlı `dev` ve `holdout` bölümlerini tanımlar: dev 30 dosya/55 açık etiketi, holdout v2 50 dosya/25 açık etiketi ve 25 güvenli örnek içerir. Retrieval/bağlam ayarı için dev, son değerlendirme için holdout kullanılır. Holdout örnekleri kontrollü ve bağımsız yazılmış fixture'lardır; farklı gerçek depolardan alınmış kod değildir.
+dosya bazlı `dev` ve `holdout` bölümlerini tanımlar: dev 30 dosya/55 açık etiketi, holdout v2 50 dosya/25 açık etiketi ve 25 güvenli örnek içerir. Retrieval/bağlam ayarı için dev, son değerlendirme için holdout kullanılır. Holdout örnekleri kontrollü yazılmış fixture'lardır; farklı gerçek depolardan alınmış kod değildir. `benchmark/manifest.jsonl` her dosyanın marker satırları, dili, split'i, pair grubu, hash'i ve henüz doğrulanmamış köken/etiket alanlarını kaydeder. `python scripts/benchmark_manifest.py validate` marker/manifest uyumunu, pair ve exact-copy split çakışmalarını denetler. Kaynak depo/grup bilgileri henüz doğrulanmadığından bu kontrol bağımsız repo-level split kanıtı değildir.
 
 - Bir bulgu, doğru satırın ±4 satır yakınındaysa ve **aynı CWE ailesindeyse** doğru pozitif sayılır (`vulnscan/cwe_groups.py`; örneğin CWE-77 ile CWE-78 aynı aile).
 - **Güvenli dosyalardaki her bulgu yanlış pozitiftir.** Bu dosyalar ipucu regex'lerini bilerek tetikleyen "neredeyse açık" kalıplar içerir: allow-list'li `ORDER BY`, `escapeHtml`'li `res.send`, güvenli ayarlanmış `DocumentBuilderFactory` gibi.
 - "Konum recall'ı", CWE'den bağımsız olarak doğru satırın bulunup bulunmadığını ölçer.
-- Benchmark'taki kodlar RAG'daki örneklerden farklı uygulamalardır (veri sızıntısı yok).
+- `benchmark/manifest.jsonl` splitler arasında exact-copy XSS örneği buldu; dev kopyası farklı bir kod akışıyla değiştirildi. Validator exact-copy ve safe/vulnerable pair splitlerini denetler. Upstream kaynak/grup metadata'sı doğrulanana kadar repo/template düzeyinde leakage olmadığı iddia edilmez.
+
+Kontrollü 80 dosyanın yanında, ayrı bir geliştirme değerlendirmesi için OWASP BenchmarkJava 1.2 kullanılabilir. Dataset'i `data/external/BenchmarkJava/` altına klonlayın. Hızlı pilot için `.venv/bin/python scripts/benchmark_owasp_java.py --per-class 5 --condition both`; daha büyük ve uzun koşu için `--per-class 25` kullanın. Pilotun 40 dosyalık ölçümünde no-RAG F1 0,593, RAG F1 0,560 çıktı (§11 [RAG iyileştirme raporu](RAG_IMPROVEMENT_REPORT.md#11-owasp-benchmarkjava-dosya-seviyesi-geliştirme-pilotu)); RAG iki FP azaltırken iki TP kaybetti. Bu tek Java dataset'ine ait küçük, dosya-seviyesi geliştirme pilotudur; satır bulma veya genel başarı iddiası değildir. Kaynak dataset GPL-2.0 olduğundan harici dizinde kalır ve `rag.zip`'e eklenmez.
 
 ### Önceki yerel doğrulama: Qwen2.5-Coder 7B (2026-12-08)
 

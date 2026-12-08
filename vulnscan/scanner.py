@@ -133,7 +133,8 @@ class Scanner:
         self.analyzer = Analyzer(cfg, self.client, self.model, self.out_language, use_hints)
         self.cwe_names = _load_cwe_names(cfg)
 
-    def scan(self, target: Path, files: list[Path] | None = None) -> ScanResult:
+    def scan(self, target: Path, files: list[Path] | None = None,
+             retrieval_trace: Path | None = None) -> ScanResult:
         """Scan a file or directory; `files` restricts a directory scan to the given paths."""
         target = target.resolve()
         base = target if target.is_dir() else target.parent
@@ -149,14 +150,25 @@ class Scanner:
             return result
 
         columns = (TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn())
+        trace_records: list[dict] = []
         with Progress(*columns, console=self.console, transient=False) as progress:
             if self.retriever:                     # phase 1: retrieval (embedding model)
                 task = progress.add_task("retrieving context", total=len(jobs))
                 for job in jobs:
                     code = "\n".join(job.lines[job.start - 1:job.end])
                     retrieval_started = time.perf_counter()
-                    job.context = self.retriever.for_chunk(job.language, code, job.start, job.hints)
+                    job.context = self.retriever.for_chunk(job.language, code, job.start, job.hints,
+                                                           include_trace=retrieval_trace is not None)
                     result.retrieval_seconds += time.perf_counter() - retrieval_started
+                    if retrieval_trace is not None:
+                        trace_records.append({
+                            "file": job.rel, "language": job.language, "start": job.start, "end": job.end,
+                            "hints": [{"line": h.line, "cwe": h.cwe, "rule": h.rule} for h in job.hints],
+                            "retrieval_seconds": round(time.perf_counter() - retrieval_started, 4),
+                            "selected_examples": job.context.summary()["examples"],
+                            "selected_knowledge": job.context.summary()["knowledge"],
+                            "trace": job.context.trace,
+                        })
                     progress.advance(task)
             task = progress.add_task(f"analyzing with {self.model}", total=len(jobs))
             raw: list[Finding] = []
@@ -177,6 +189,10 @@ class Scanner:
                                            "retrieved": job.context.summary() if job.context else None, **stats})
                 raw.extend(findings)
                 progress.advance(task)
+        if retrieval_trace is not None:
+            retrieval_trace.parent.mkdir(parents=True, exist_ok=True)
+            retrieval_trace.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n"
+                                                     for item in trace_records), encoding="utf-8")
 
         result.findings = dedupe(raw)
         for f in result.findings:

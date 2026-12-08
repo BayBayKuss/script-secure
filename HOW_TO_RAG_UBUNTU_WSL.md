@@ -186,6 +186,14 @@ python -m vulnscan bench --split holdout
 python -m vulnscan bench --split holdout --no-rag
 ```
 
+Benchmark dosyalarının provenance/etiket manifestini ve split tutarlılığını doğrulamak için:
+
+```bash
+python scripts/benchmark_manifest.py validate
+```
+
+Komut marker ile metadata etiketlerini, dosya hash'lerini, safe/vulnerable çiftlerinin aynı split'te olmasını ve split'ler arası birebir dosya kopyalarını kontrol eder. Mevcut eski fixture'ların upstream depo/grup bilgisi doğrulanmış değildir; bu nedenle başarılı kontrol tek başına gerçek repo-level leakage olmadığını kanıtlamaz.
+
 Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
 
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
@@ -237,6 +245,19 @@ Tam indirme CISA KEV ve NVD verilerini de alır; NVD erişimi yavaş olabilir ve
 Tutorial komutları örnek bir Ubuntu/WSL kurulumuna yöneliktir. Ekip bilgisayarında uçtan uca denenmeden kurulumun her WSL sürümünde doğrulandığı iddia edilmemelidir. Deneme ortamı ve sonuçları `WORK_LOG.md` içinde tutulur.
 
 Dış güvenlik kaynaklarının lisansları proje kodunun MIT lisansından ayrı olabilir. CWE, OWASP, NVD ve CISA verilerini kullanırken kaynakların lisans/atıf bilgilerini README'de koruyun.
+
+## 12. İsteğe bağlı OWASP BenchmarkJava geliştirme deneyi
+
+Bu deney, ana RAG kurulumunun parçası değildir. OWASP BenchmarkJava dosyalarını metin olarak tarar; uygulamayı derlemez veya çalıştırmaz. Dataset GPL-2.0 lisanslı olduğu için `data/external/` altında yerel tutulur; Git commit'ine ve `rag.zip` teslim arşivine eklenmez.
+
+```bash
+mkdir -p data/external
+git clone https://github.com/OWASP-Benchmark/BenchmarkJava.git data/external/BenchmarkJava
+git -C data/external/BenchmarkJava checkout cf1a3e951c25e07dee587d5d6f5474f22f81928c
+python scripts/benchmark_owasp_java.py --per-class 25 --condition both
+```
+
+Komut dört CWE'den (22, 78, 79, 89) sınıf başına 25 açık ve 25 güvenli dosya seçer. `--condition no-rag` ve `--condition rag` koşulları da tek tek çalıştırılabilir. Bu ölçüm dosya seviyesinde expected-results CSV'sine göre skorlanır; doğru satır veya gerçek depolar arası genelleme ölçmez. Raporlar `reports/` altındadır ve büyük model çağrıları nedeniyle uzun sürebilir. Önce küçük smoke koşusu için `--per-class 1 --condition no-rag` kullanın.
 
 ## Kaynaklar
 

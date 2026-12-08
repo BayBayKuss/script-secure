@@ -1,4 +1,5 @@
-app.get('/welcome', (req, res) => {
-  const name = req.query.name || 'guest';
-  res.send(`<h1>Welcome ${name}</h1>`); // VULN:CWE-79
+app.get('/profile-card', (req, res) => {
+  const bio = req.query.bio || '';
+  const card = `<article class="profile">${bio}</article>`;
+  res.type('html').send(card); // VULN:CWE-79
 });

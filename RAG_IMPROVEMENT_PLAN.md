@@ -2,6 +2,14 @@
 
 Bu belge, VulnScan'in RAG'li kod güvenliği taramasını sistematik biçimde iyileştirmek için uygulanabilir iş sırası, ölçüm yöntemi ve karar eşiklerini tanımlar. Amaç yalnızca daha fazla doküman eklemek değil; doğru kod örneklerini doğru chunk'a getirip modele az, alakalı ve dengeli bağlam vermektir.
 
+## Uygulama durumu
+
+Bu plan uygulanıyor; tamamlanmış sayılmamalıdır. İlk uygulama turunda benchmark manifesti ve split denetleyicisi eklendi, bir exact-copy dev/holdout sızıntısı bulunup dev örneği değiştirildi, benchmark raporlarına config/corpus/manifest hash'leri eklendi ve per-chunk retrieval trace özelliği geliştirildi. OWASP BenchmarkJava yerelde `data/external/` altında, GPL-2.0 kaynak kodu yeniden dağıtılmadan kullanılmak üzere checkout edildi; dört CWE'den dengeli geliştirme örnekleri için dosya-seviyesi adapter eklendi. 200 vakalık koşu aşırı uzun sürdüğü için rapor oluşturmadan durduruldu. Eşleşmiş 40 vakalık pilot tamamlandı: no-RAG F1 0,593; RAG F1 0,560 (dosya seviyesi, 5'er örnek/CWE/etiket); RAG iki FP azalttı ama iki TP kaybetti ve prompt tokenını yaklaşık %31 artırdı. Bu küçük pilot RAG iyileşmesi göstermedi ve genelleme kanıtı değildir.
+
+Ön testte `python/notes_api_safe.py` için RAG'siz tarama 0 FP üretirken, mevcut RAG ve `safe_only` varyantı üçer FP üretti; örnek sayısını/top-k değerini artırmak da bu dosyada FP'yi azaltmadı. Bu nedenle `safe_only` varsayılan yapılmadı ve mevcut `paired` davranışı korundu. Bu tek dosya tanılaması RAG'in genel olarak kötü olduğunu kanıtlamaz; fakat RAG'in güvenli bağlamı modele doğru kullandırıp kullandırmadığını tam dev setinde ablation ile ölçmeyi öncelikli hale getirir.
+
+Önemli açık: 80 yerel fixture'ın marker/hash/split kontrolleri geçiyor ama metadata'nın framework, source/sink, mitigation ve upstream köken alanları henüz insan tarafından doğrulanmadı. Manifest bu yüzden `needs_manual_review` ve `source_group_verified=false` uyarıları veriyor; mevcut split'in bağımsız upstream kaynak grubu garantisi yok. Bu uyarı giderilmeden source-level leakage kapısı tamamlandı sayılamaz.
+
 ## 1. Proje durumu ve hedef
 
 ### Bugünkü başlangıç noktası
@@ -267,6 +275,20 @@ Rapor yalnızca micro F1 vermesin: çok sayıdaki kolay CWE zor CWE'yi gizleyebi
 | 6 | Kaynak grubu ayrılmış yeni holdout hazırlayıp kilitle; paired end-to-end ölç | karar için bağımsız test sonucu |
 
 Bu sıra paralel kişi ataması değildir; herhangi biri adımları sırayla uygulayabilir ve her turdaki kararlar `WORK_LOG.md`'ye yazılmalıdır.
+
+### Bir sonraki uygulanabilir sprint (çıktı bazında)
+
+| Sıra | İş | Bitti sayma ölçütü |
+|---:|---|---|
+| 1 | OWASP BenchmarkJava eşleşmiş RAG/no-RAG denemesini tamamla; sabit sample manifestini ve raporları yerelde sakla | Her koşulda 200 aynı dosya; TP/FP/FN, precision/recall/F1, CWE kırılımı, süre ve hata sayısı raporlu; bu raporlar geliştirme kanıtı diye etiketli |
+| 2 | Manifestteki 80 kontrollü fixture için dil/CWE/split/hash/marker/pair doğrulamasını çalıştır; sonra framework, kaynak akışı, mitigation, lisans ve kaynak grup alanlarını elle incele | Her satır `reviewed` veya gerekçeli `unknown`; `source_group_verified=false` kalmış kayıt varsa rapor bunu net söyler; aynı grup split'leri engellenir |
+| 3 | Retrieval trace'ten en az 25 açık + 25 güvenli chunk seç; her sonuç için relevant/irrelevant ve nedenini etiketle | Integrated retrieval-only Recall@1/3/5, MRR/nDCG ve safe-pair coverage üret; self/pair/source-group kayıtları sorgu sonucundan çıkarılmış ikinci görünüm olsun |
+| 4 | Tam 30 dosyalık dev'de sabit no-RAG baseline ve RAG adaylarını paired şekilde çalıştır | Aynı commit/model/GPU/config; her aday için paired ΔTP/FP/FN/F1, safe-file FP, CWE/dil kırılımı, token ve süre karşılaştırması |
+| 5 | Retrieval içeriği, örnek seçimi ve prompt tüketimini hata dosyalarına bağla; bir seferde yalnız bir parametreyi değiştir | Aday ancak en az iki CWE ve iki dilde iyileşme/tradeoff gösterirse kalır; tek safe fixture'a özel prompt/kural yok |
+| 6 | Dev kararı sabitlenince daha önce görülmemiş kaynak gruplarından holdout kur | Split manifesti ve kaynak lisansları kilitli; tuning bitene kadar final metriklere bakılmaz; bağımsız holdout'ta yalnız tek final paired run |
+| 7 | Sonuçları `WORK_LOG.md`, README ve `rag.zip`'e senkronla | Arşiv testi geçer, harici GPL veri/indeks/model/rapor çıktıları içermez; Git'te yalnız yeniden üretilebilir kaynak ve dokümanlar yer alır |
+
+Bu sprintin ilk deneyleri mevcut küçük kontrollü dev ile OWASP Java subset'ini kullanır; 100 çift, yedi dil x beş CWE dengeli kapsama ve kaynak-grup bağımsız holdout hedefleri henüz elde edilmiş değildir. Bunlar mevcut uygulama kanıtı gibi sunulmamalıdır.
 
 ## 9. Açık kararlar ve şimdilik yapılmaması gerekenler
 

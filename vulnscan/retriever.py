@@ -68,6 +68,7 @@ def _render_example(i: int, ex: dict) -> str:
 class RetrievedContext:
     examples: list[dict] = field(default_factory=list)
     knowledge: list[dict] = field(default_factory=list)
+    trace: dict = field(default_factory=dict)
 
     def render(self, max_chars: int) -> str:
         blocks: list[str] = []
@@ -101,6 +102,9 @@ class Retriever:
         self.model = cfg["ollama"]["embed_model"]
         self.k_examples = cfg["rag"]["top_k_examples"]
         self.k_knowledge = cfg["rag"]["top_k_knowledge"]
+        self.example_selection = cfg["rag"].get("example_selection", "paired")
+        if self.example_selection not in {"paired", "safe_only"}:
+            raise ValueError("rag.example_selection must be 'paired' or 'safe_only'")
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Retriever":
@@ -124,13 +128,15 @@ class Retriever:
             lists.append(self.store.bm25(collection, text, k * 2, where))
         return rrf(lists)[:k]
 
-    def for_chunk(self, language: str, code: str, start: int, hints: list[Hint]) -> RetrievedContext:
+    def for_chunk(self, language: str, code: str, start: int, hints: list[Hint],
+                  include_trace: bool = False) -> RetrievedContext:
         fam = family(language)
         lines = code.splitlines()
 
         # 1) Code -> similar vulnerable examples. A small number of distinct hinted regions plus
         # the full chunk preserves CWE coverage while avoiding many repeated embedding/DB calls.
         queries: list[str] = []
+        query_specs: list[dict] = []
         used: list[int] = []
         used_cwes: set[str] = set()
         if hints and self.k_examples > 0:
@@ -142,9 +148,11 @@ class Retriever:
                 used.append(idx)
                 used_cwes.add(hint.cwe)
                 queries.append("\n".join(lines[max(0, idx - 6): idx + 7]))
+                query_specs.append({"kind": "hint_window", "cwe": hint.cwe, "line": hint.line})
                 if len(queries) >= 3:
                     break
             queries.append(code[:3500])
+            query_specs.append({"kind": "full_chunk", "cwe": None, "line": None})
         embeddings = self._embed("code_examples", queries) if queries else []
         # Batch dense retrieval for all query windows (language-aware and cross-language); BM25
         # remains per-window because each query has its own lexical ranking.
@@ -156,37 +164,94 @@ class Retriever:
             # Dev retrieval ablation favored BM25: retain dense semantic fallback, but give exact
             # code-token overlap four times the weight of either dense channel.
             weights = [0.5] * len(queries) + [0.5] * len(queries) + [4.0] * len(queries)
+            fused_hits = rrf(lists, weights=weights)
             records = [r for r in (json.loads(h["metadata"].get("record") or "{}")
-                                   for h in rrf(lists, weights=weights)) if r]
+                                   for h in fused_hits) if r]
         else:
-            embeddings, records = [], []
+            embeddings, records, fused_hits = [], [], []
+
+        def brief(hit: dict, rank: int) -> dict:
+            meta = hit.get("metadata") or {}
+            return {"rank": rank, "id": hit.get("id"), "score": round(float(hit.get("score", 0)), 6),
+                    "cwe": meta.get("cwe", ""), "language": meta.get("language", ""),
+                    "framework": meta.get("framework", ""), "example_kind": meta.get("example_kind", ""),
+                    "title": meta.get("title", "")}
+
+        trace = {"query_specs": query_specs, "rankings": [], "fused": [], "selection": [],
+                 "knowledge_selected": []}
+        if include_trace and queries:
+            for qidx, spec in enumerate(query_specs):
+                trace["rankings"].append({
+                    **spec,
+                    "dense_language": [brief(h, rank) for rank, h in enumerate(dense_language[qidx], 1)],
+                    "dense_global": [brief(h, rank) for rank, h in enumerate(dense_global[qidx], 1)],
+                    "bm25_language": [brief(h, rank) for rank, h in enumerate(lexical[qidx], 1)],
+                })
+            trace["fused"] = [brief(hit, rank) for rank, hit in enumerate(fused_hits[:20], 1)]
 
         # Select only examples tied to a hinted CWE family; prefer paired safe + vulnerable
         # evidence when available so the model can compare the security-relevant distinction.
         examples: list[dict] = []
         chosen: set[str] = set()
-        for cwe in dict.fromkeys(h.cwe for h in hints):
-            if len(examples) >= self.k_examples:
-                break
-            candidates = [r for r in records if r["id"] not in chosen and same_family(r["cwe"], cwe)]
-            # Prefer examples written in the target language; cross-language examples are fallback.
-            local = [r for r in candidates if family(r.get("language", "")) == fam]
-            ordered = local + [r for r in candidates if r not in local]
-            safe_match = next((r for r in ordered if r.get("example_kind") == "safe"), None)
-            vuln_match = next((r for r in ordered if r.get("example_kind") != "safe"), None)
-            match = safe_match or vuln_match
-            if match is None:                       # nothing similar enough in the fused list: ask by CWE
-                members = family_members(cwe)
-                where = {"cwe": members[0]} if len(members) == 1 else {"cwe": {"$in": members}}
-                hits = self.store.query("code_examples", embeddings[-1], 1, where=where)
-                match = json.loads(hits[0]["metadata"].get("record") or "{}") if hits else None
-            if match and match["id"] not in chosen:
-                examples.append(match)
-                chosen.add(match["id"])
-            paired = vuln_match if match is safe_match else safe_match
-            if paired and len(examples) < self.k_examples and paired["id"] not in chosen:
-                examples.append(paired)
-                chosen.add(paired["id"])
+        hinted_cwes = list(dict.fromkeys(h.cwe for h in hints))
+        if self.example_selection == "safe_only":
+            # Cover distinct hinted CWE families before spending the prompt budget on pairs.
+            for cwe in hinted_cwes:
+                if len(examples) >= self.k_examples:
+                    break
+                candidates = [r for r in records if r["id"] not in chosen and same_family(r["cwe"], cwe)]
+                local = [r for r in candidates if family(r.get("language", "")) == fam]
+                ordered = local + [r for r in candidates if r not in local]
+                match = next((r for r in ordered if r.get("example_kind") == "safe"), None)
+                if match is None:
+                    match = next((r for r in ordered if r.get("example_kind") != "safe"), None)
+                strategy = "safe_counterexample" if match and match.get("example_kind") == "safe" else "vulnerable_fallback"
+                if match is None and embeddings:
+                    members = family_members(cwe)
+                    where = {"cwe": members[0]} if len(members) == 1 else {"cwe": {"$in": members}}
+                    hits = self.store.query("code_examples", embeddings[-1], 1, where=where)
+                    match = json.loads(hits[0]["metadata"].get("record") or "{}") if hits else None
+                    strategy = "cwe_filtered_dense_fallback"
+                if match and match["id"] not in chosen:
+                    examples.append(match)
+                    chosen.add(match["id"])
+                if include_trace:
+                    trace["selection"].append({"hinted_cwe": cwe,
+                                               "selected_primary": match.get("id") if match else None,
+                                               "primary_kind": match.get("example_kind") if match else None,
+                                               "strategy": strategy, "selected_pair": None})
+        else:
+            for cwe in hinted_cwes:
+                if len(examples) >= self.k_examples:
+                    break
+                candidates = [r for r in records if r["id"] not in chosen and same_family(r["cwe"], cwe)]
+                # Prefer examples written in the target language; cross-language examples are fallback.
+                local = [r for r in candidates if family(r.get("language", "")) == fam]
+                ordered = local + [r for r in candidates if r not in local]
+                safe_match = next((r for r in ordered if r.get("example_kind") == "safe"), None)
+                vuln_match = next((r for r in ordered if r.get("example_kind") != "safe"), None)
+                match = safe_match or vuln_match
+                strategy = ("safe_preferred" if match is safe_match else
+                            "same_language_vulnerable" if match in local and match else "cross_language_fallback")
+                if match is None and embeddings:
+                    members = family_members(cwe)
+                    where = {"cwe": members[0]} if len(members) == 1 else {"cwe": {"$in": members}}
+                    hits = self.store.query("code_examples", embeddings[-1], 1, where=where)
+                    match = json.loads(hits[0]["metadata"].get("record") or "{}") if hits else None
+                    strategy = "cwe_filtered_dense_fallback"
+                if match and match["id"] not in chosen:
+                    examples.append(match)
+                    chosen.add(match["id"])
+                paired = vuln_match if match is safe_match else safe_match
+                if paired and len(examples) < self.k_examples and paired["id"] not in chosen:
+                    examples.append(paired)
+                    chosen.add(paired["id"])
+                if include_trace:
+                    trace["selection"].append({"hinted_cwe": cwe,
+                                               "selected_primary": match.get("id") if match else None,
+                                               "primary_kind": match.get("example_kind") if match else None,
+                                               "strategy": strategy,
+                                               "selected_pair": paired.get("id") if paired and match is safe_match else None})
         # 2) knowledge: CWE entries for hinted weaknesses, matching OWASP guidance, then pure semantic matches
         knowledge: list[dict] = []
         seen: set[str] = set()
@@ -220,7 +285,10 @@ class Retriever:
                     if len(knowledge) >= self.k_knowledge:
                         break
                     add(hit)
-        return RetrievedContext(examples, knowledge)
+        if include_trace:
+            trace["knowledge_selected"] = [{"title": item["title"], "cwe": item["cwe"], "source": item["source"]}
+                                            for item in knowledge]
+        return RetrievedContext(examples, knowledge, trace if include_trace else {})
 
     def similar_cves(self, items: list[tuple[str, str]], k: int) -> list[list[dict]]:
         """items = [(cwe, finding text)] -> top-k CVEs of the same CWE family for each item."""

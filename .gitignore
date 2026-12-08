@@ -6,6 +6,8 @@ __pycache__/
 data/raw/
 data/processed/
 data/finetune/
+# Third-party datasets; respect their licenses and keep them out of delivery archives.
+data/external/
 vectordb/
 reports/
 benchmark/cases/

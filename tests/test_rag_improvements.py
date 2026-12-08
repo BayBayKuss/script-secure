@@ -1,9 +1,11 @@
 import unittest
 
-from vulnscan.evaluate import select_split
+from vulnscan.evaluate import benchmark_provenance, select_split
 from vulnscan.ingest import example_doc
 from vulnscan.markers import strip_markers
 from vulnscan.config import resolve
+from vulnscan.hints import Hint
+from vulnscan.retriever import Retriever
 
 
 class SafeExampleIndexTests(unittest.TestCase):
@@ -60,6 +62,95 @@ class SplitTests(unittest.TestCase):
         cfg = {"bench": {"splits": "benchmark/splits.json"}}
         with self.assertRaises(RuntimeError):
             select_split(cfg, {"python/not_in_manifest.py": []}, "dev")
+
+    def test_benchmark_manifest_matches_markers_and_has_no_detected_split_leaks(self):
+        import subprocess
+        import sys
+        result = subprocess.run([sys.executable, str(resolve("scripts/benchmark_manifest.py")), "validate"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('"safe_files": 15', result.stdout)
+        self.assertIn('"safe_files": 25', result.stdout)
+        # Current source repositories are not recorded; validator must not imply source-level independence.
+        self.assertIn("no upstream source groups are verified", result.stdout)
+
+    def test_manifest_records_benchmark_hashes_and_dataset_distribution(self):
+        from vulnscan.config import load_config
+        cfg = load_config()
+        labels = {"python/idor_dev_safe.py": [],
+                  "python/idor_dev_vuln.py": [{"cwe": "CWE-639", "lines": [9]}]}
+        first = benchmark_provenance(cfg, labels, "dev")
+        second = benchmark_provenance(cfg, labels, "dev")
+        self.assertEqual(first["corpus_sha256"], second["corpus_sha256"])
+        self.assertEqual(first["manifest_sha256"], second["manifest_sha256"])
+        self.assertEqual(first["dataset"]["files_by_language"], {"python": 2})
+        self.assertEqual(first["dataset"]["vulnerabilities_by_cwe"], {"CWE-639": 1})
+
+
+class RetrievalTraceTests(unittest.TestCase):
+    def test_trace_exposes_rankings_and_safe_vulnerable_pair_selection(self):
+        import json
+
+        safe = {"id": "pair:safe", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "safe", "title": "Parameterized query", "source": "curated"}
+        vuln = {"id": "pair", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "vulnerable", "title": "Interpolated query", "source": "curated"}
+
+        def hit(record, rank):
+            return {"id": record["id"], "document": "example code", "score": 1 / rank,
+                    "metadata": {**record, "record": json.dumps(record)}}
+
+        hits = [hit(safe, 1), hit(vuln, 2)]
+
+        class FakeClient:
+            def embed(self, model, texts):
+                return [[0.1, 0.2] for _ in texts]
+
+        class FakeStore:
+            def query_many(self, collection, embeddings, k, where=None):
+                return [hits for _ in embeddings]
+
+            def bm25(self, collection, text, k, where=None):
+                return hits
+
+        cfg = {"ollama": {"embed_model": "fake"},
+               "rag": {"top_k_examples": 2, "top_k_knowledge": 0}}
+        retriever = Retriever(cfg, FakeClient(), FakeStore())
+        context = retriever.for_chunk("python", "db.execute(query)", 1,
+                                      [Hint(1, "CWE-89", "fake-sql", "SQL query", "db.execute(query)")],
+                                      include_trace=True)
+        self.assertEqual(len(context.trace["rankings"]), 2)  # hint window + complete chunk
+        self.assertTrue(context.trace["rankings"][0]["dense_language"])
+        self.assertEqual(context.trace["selection"][0]["selected_primary"], "pair:safe")
+        self.assertEqual(context.trace["selection"][0]["selected_pair"], "pair")
+
+    def test_safe_only_policy_does_not_fill_the_budget_with_a_vulnerable_pair(self):
+        import json
+        safe = {"id": "pair:safe", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "safe", "title": "Parameterized query", "source": "curated"}
+        vuln = {"id": "pair", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "vulnerable", "title": "Interpolated query", "source": "curated"}
+        hits = [{"id": rec["id"], "document": "example", "score": 1.0,
+                 "metadata": {**rec, "record": json.dumps(rec)}} for rec in (safe, vuln)]
+
+        class FakeClient:
+            def embed(self, model, texts):
+                return [[0.1, 0.2] for _ in texts]
+
+        class FakeStore:
+            def query_many(self, collection, embeddings, k, where=None):
+                return [hits for _ in embeddings]
+
+            def bm25(self, collection, text, k, where=None):
+                return hits
+
+        cfg = {"ollama": {"embed_model": "fake"},
+               "rag": {"top_k_examples": 2, "top_k_knowledge": 0, "example_selection": "safe_only"}}
+        context = Retriever(cfg, FakeClient(), FakeStore()).for_chunk(
+            "python", "db.execute(query)", 1,
+            [Hint(1, "CWE-89", "fake-sql", "SQL query", "db.execute(query)")], include_trace=True)
+        self.assertEqual([item["id"] for item in context.examples], ["pair:safe"])
+        self.assertIsNone(context.trace["selection"][0]["selected_pair"])
 
 
 if __name__ == "__main__":

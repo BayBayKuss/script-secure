@@ -273,3 +273,31 @@ Her seed'de sayımlar aynıydı. Yeni prompt + RAG, no-RAG'e göre iki fazla aç
 Bu yeni prompt dev alt kümesinde iyi görünmesine rağmen holdout'ta genel kazanım sağlamadı. Önceki §9'daki eski prompt sonuçlarıyla karşılaştırıldığında da yeni prompt altında no-RAG F1 0,873'ten 0,840'a, RAG F1 0,821'den 0,807'ye indi. Bu nedenle prompt adayı **kabul edilmedi ve `vulnscan/prompts.py` içinden geri alındı**; teslim edilen uygulama önceki prompt'u kullanır. §9 ve bu bölüm ayrı profilleri raporlar.
 
 Metodolojik sınır: holdout v2 daha önce §9'da eski prompt'la değerlendirilmişti; aynı holdout üzerinde aday prompt'un ölçümü yeni ve kör bir final test değildir. Bu karşılaştırma yalnızca adayın daha önceki çıktıya göre regresyonunu teşhis eder. Gelecekte prompt seçimi dev'de yapılmalı ve sonucu yeni, bağımsız depo/proje kaynaklı holdout'ta bir kez doğrulanmalıdır. Tekrarlardaki aynı sayımlar sıcaklık 0 koşulunun deterministikliğini gösterir; farklı veri kümelerindeki genellemeyi göstermez. Ham raporlar `reports/bench_qwen2.5-coder-7b_{rag-hints,hints}_20261208-22*.json` altındadır ve arşive alınmaz.
+
+## 11. OWASP BenchmarkJava dosya-seviyesi geliştirme pilotu
+
+Harici OWASP BenchmarkJava 1.2 deposundan dört CWE (22, 78, 79, 89) için her CWE/etiket hücresinden beş örnek seçildi: toplam 20 vulnerable + 20 safe dosya. Aynı 40 dosya `qwen2.5-coder:7b`, hints açık ve aynı yerel config ile no-RAG ve RAG koşullarında tarandı. Dataset GPL-2.0 olduğundan kaynak kodu bu repoya veya `rag.zip`'e kopyalanmadı. Bu, tek upstream Java test paketi üzerindeki geliştirme pilotudur; bağımsız holdout değildir ve dosya seviyesinde skorlanmıştır.
+
+| Koşul | TP / FP / FN | Precision | Recall | F1 | Safe-file FP | Prompt tokenı | Context | Süre* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Qwen 7B + hints, no-RAG | 16 / 18 / 4 | 0,471 | 0,800 | 0,593 | 17 | 62.484 | 0 | 291,5 sn |
+| Qwen 7B + RAG + hints | 14 / 16 / 6 | 0,467 | 0,700 | 0,560 | 15 | 81.562 | 81.447 karakter | 225,9 sn |
+
+Eşleşmiş farkta RAG **2 daha az FP** üretti, ancak **2 TP kaybetti** ve FN sayısını 4'ten 6'ya çıkardı; F1 0,033 düştü. Prompt tokenı yaklaşık %31 yükseldi. Tek koşu süreleri arasında RAG 65,6 sn daha kısa görünse de bu tek örnekli zamanlama farkı hız iddiası için yeterli değildir; GPU yükü ve model yanıt uzunluğu kontrol edilerek tekrarlanmalıdır.
+
+| CWE | No-RAG TP / FP / FN | RAG TP / FP / FN | Gözlem |
+|---|---:|---:|---|
+| CWE-22 | 3 / 3 / 2 | 1 / 2 / 4 | RAG'de iki TP kaybı; öncelikli hata incelemesi |
+| CWE-78 | 5 / 5 / 0 | 5 / 5 / 0 | Değişmedi |
+| CWE-79 | 3 / 5 / 2 | 3 / 4 / 2 | Bir FP azaldı |
+| CWE-89 | 5 / 5 / 0 | 5 / 5 / 0 | Değişmedi |
+
+Bu pilotta toplam yanlış alarm çok yüksek kaldı ve RAG genel skoru yükseltmedi. Bu sonuç RAG'in tüm diller/CWE'lerde başarısız olduğunu göstermez; ancak “daha çok retrieved context daha iyi” varsayımını desteklemez. Sonraki iş, CWE-22'de kaybolan iki bulgunun retrieval trace ve gerçek prompt içeriğini incelemek, safe/vulnerable örneklerin ilgili satıra uygunluğunu işaretlemek ve yalnız dev verisinde tek değişkenli ablation yapmaktır. Bu harici set tuning hedefi olarak kullanılacaksa örnek seçimi/tekrarları değiştirilmelidir; holdout gibi sunulmamalıdır.
+
+Raporların yeniden üretimi:
+
+```bash
+python scripts/benchmark_owasp_java.py --per-class 5 --condition both
+```
+
+JSON ham çıktıları gitignore altındaki yerel `reports/owasp_java_5perclass_20261208-230755_{no-rag,rag}.json` dosyalarındadır; arşive girmez.
