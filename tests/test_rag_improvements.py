@@ -110,6 +110,65 @@ class SplitTests(unittest.TestCase):
 
 
 class RetrievalTraceTests(unittest.TestCase):
+    def test_retrieval_metrics_require_matching_safe_or_vulnerable_example_kind(self):
+        import sys
+        sys.path.insert(0, str(resolve("scripts")))
+        from benchmark_retrieval import evaluate
+
+        def hit(kind):
+            return {"metadata": {"cwe": "CWE-89", "example_kind": kind}}
+
+        queries = [
+            {"cwe": "CWE-89", "expected_kind": "safe"},
+            {"cwe": "CWE-89", "expected_kind": "vulnerable"},
+        ]
+        ranked = [[hit("vulnerable"), hit("safe")], [hit("safe"), hit("vulnerable")]]
+        result = evaluate(ranked, queries, ks=(1, 2))
+        self.assertEqual(result["recall@1"], 1.0)
+        self.assertEqual(result["exact_cwe_recall@1"], 1.0)
+        self.assertEqual(result["target_kind_recall@1"], 0.0)
+        self.assertEqual(result["target_kind_recall@2"], 1.0)
+
+    def test_example_rrf_weights_change_ranker_contribution(self):
+        import json
+        safe = {"id": "pair:safe", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "safe", "title": "Parameterized query", "source": "curated"}
+        vuln = {"id": "pair", "language": "python", "framework": "flask", "cwe": "CWE-89",
+                "example_kind": "vulnerable", "title": "Interpolated query", "source": "curated"}
+
+        def hit(record, rank):
+            return {"id": record["id"], "document": "example code", "score": 1 / rank,
+                    "metadata": {**record, "record": json.dumps(record)}}
+
+        dense_hits = [hit(vuln, 1), hit(safe, 2)]
+        lexical_hits = [hit(safe, 1), hit(vuln, 2)]
+
+        class FakeClient:
+            def embed(self, model, texts):
+                return [[0.1, 0.2] for _ in texts]
+
+        class FakeStore:
+            def query_many(self, collection, embeddings, k, where=None):
+                return [dense_hits for _ in embeddings]
+
+            def bm25(self, collection, text, k, where=None):
+                return lexical_hits
+
+        def primary(dense_weight, bm25_weight):
+            cfg = {"ollama": {"embed_model": "fake"}, "rag": {
+                "top_k_examples": 2, "top_k_knowledge": 0,
+                "example_dense_language_weight": dense_weight,
+                "example_dense_global_weight": dense_weight,
+                "example_bm25_weight": bm25_weight,
+            }}
+            result = Retriever(cfg, FakeClient(), FakeStore()).for_chunk(
+                "python", "db.execute(query)", 1,
+                [Hint(1, "CWE-89", "fake-sql", "SQL query", "db.execute(query)")], include_trace=True)
+            return result.trace["fused"][0]["id"]
+
+        self.assertEqual(primary(1.0, 0.0), "pair")
+        self.assertEqual(primary(0.0, 1.0), "pair:safe")
+
     def test_unhinted_chunk_does_not_receive_unrelated_generic_knowledge(self):
         class FakeClient:
             def embed(self, model, texts):

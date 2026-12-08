@@ -342,3 +342,46 @@ python scripts/benchmark_owasp_java.py --per-class 5 --condition both
 ```
 
 Ham rapor ve retrieval trace `reports/` altındadır; GPL kaynak kodu gibi bunlar da yeniden dağıtım ZIP'ine dahil edilmez.
+
+## 12. Güvenli/açıklı retrieval örnek türü pilotu
+
+Retrieval benchmark aracına `--include-safe-pairs` eklendi. Böylece aynı split'ten 25 vulnerable sorguya ek olarak 25 reviewed safe holdout fixture'ı da query olarak kullanılabiliyor. Raporlama artık üç şeyi ayırıyor: aynı CWE ailesi, tam CWE eşleşmesi ve aynı CWE ailesinde istenen `example_kind` (safe sorguya safe, vulnerable sorguya vulnerable kayıt). Hibrit 4x-BM25 sonucu dil ve CWE'ye göre de ayrıştırılıyor. Yeni ölçüm komutu:
+
+```bash
+python scripts/benchmark_retrieval.py --split holdout --include-safe-pairs \
+  --output reports/retrieval_holdout_safe_pairs_v1.json
+```
+
+Mevcut `qwen2.5-coder:7b` tarama modeli ve `bge-m3:latest` embedding indeksi gerektirmeyen retrieval-only pilot 50 sorgu üzerinde tamamlandı. Aşağıdaki değerler aynı CWE ailesi için Recall@1, istenen safe/vulnerable türü için Recall@1 ve tür eşleşmesi için Recall@3'tür:
+
+| Arama | CWE ailesi R@1 | Hedef örnek türü R@1 | Hedef örnek türü R@3 |
+|---|---:|---:|---:|
+| Dense | 0,70 | 0,46 | 0,80 |
+| BM25 | 0,82 | 0,68 | 0,84 |
+| RRF | 0,74 | 0,52 | 0,78 |
+| BM25 ağırlığı 2x | 0,76 | 0,62 | 0,78 |
+| BM25 ağırlığı 4x | 0,76 | 0,62 | 0,78 |
+
+En iyi top-1 CWE-family sonucu ile doğru safe/vulnerable türü başarısı aynı değildir: mevcut 4x RRF, CWE ailesini ilk sırada %76 bulurken doğru örnek türünü %62 buldu. BM25 iki ölçütte daha yüksek çıktı. Ancak bu retrieval seti aynı holdout üzerinde daha önceki incelemelerden sonra hazırlanmıştır; **holdout'tan konfigürasyon seçilmedi ve bu sonuçları bağımsız final doğrulaması olarak kullanmayın**. 50 sorgu da manuel relevance judgement değildir: geçici relevance etiketi, manifestte gözden geçirilmiş CWE ve örnek türü metadata'sından türetilmiştir. Kod örneğinin gerçekten aynı source/sink ve mitigation mekanizmasına uygun olup olmadığı elle derecelenmedi. Bu pilot, retrieval ölçümünde güvenli ve açık örnek türünü ayırmanın gerekli olduğunu gösteren bir teşhistir; gerçek relevance veya uçtan uca tarama başarısı iddiası değildir.
+
+4x RRF alt kırılımlarında query sayısı dil başına 2–10, CWE başına 10'dur; küçük hücreler kararlı dil/CWE sıralaması çıkarmaya yetmez. Sonraki tuning yalnız dev verisinde, en az 50 örneklik insan tarafından relevance-etiketlenmiş ve self/pair/source-group kayıtları dışlanmış ayrı bir set oluşturulduktan sonra yapılmalıdır. Holdout'a bu turda başka tuning yapılmayacaktır.
+
+### Dev'de güvenli/açıklı retrieval karşılaştırması
+
+Aynı yeni metriklerle `--split dev --include-safe-pairs` çalıştırması 63 sorgu üretti (55 vulnerable etiketli pencere ve hedef CWE'si tekil biçimde çıkarılabilen 8 paired-safe dosya). Bu dev ölçümünde hedef örnek türü Recall@1 BM25 için 0,667 (42/63), mevcut 4x-BM25 RRF için 0,635 (40/63); Recall@3 BM25 0,810, 4x RRF 0,778 oldu. CWE-family MRR ise BM25 0,801, 4x RRF 0,784'tür. Bu ölçüm, eski fusion tercihini dev'de yeniden incelemeye değer kılıyor; henüz üretim RAG ayarı değiştirilmedi. Bir sonraki karar, ranker farkını aynı dev örneklerinde tam taramaya taşıyıp TP/FP/FN, safe-file FP ve prompt maliyetini ölçtükten sonra verilecek.
+
+Dev sorgularında da relevance etiketi kod akışının elle derecelenmesine değil manifest CWE ve `example_kind` metadata'sına dayalıdır. Ayrıca legacy dev kaynak gruplarının 30 fixture için doğrulanmamış olması nedeniyle bu değerler kesin genelleme ölçüsü değildir; human judgement ve source-group exclusion işi açık kalır.
+
+### Retrieval ağırlığı için eşleşmiş tam dev taraması
+
+Dev retrieval pilotunda BM25'in metadata-proxy örnek-türü Recall@1'i mevcut 4x fusion'dan biraz yüksekti. Bunun gerçek taramaya etkisini ölçmek için aynı 30 dev dosyası, Qwen2.5-Coder 7B, hints, prompt, indeks ve paired selection ile üç kez tarandı: no-RAG; mevcut `0.5 / 0.5 / 4.0` (language dense / global dense / BM25) ağırlıklı RRF; ve yalnızca ana fusion ağırlıkları `0 / 0 / 1` olan BM25-only aday. Pair fallback davranışı aynıdır; fallback karşı örneği gerektiğinde dense arama çağrısı yapabilir, dolayısıyla aday “dense altyapısının hiç çalışmadığı” anlamına gelmez.
+
+| Koşul | TP / FP / FN | Precision | Recall | F1 | Safe-file FP | Prompt tokenı | Context | Süre* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hints, no-RAG | 42 / 15 / 13 | 0,737 | 0,764 | 0,750 | 12 | 35.186 | 0 | 356,5 sn |
+| Hints + varsayılan RRF | 46 / 12 / 9 | 0,793 | 0,836 | 0,814 | 9 | 49.856 | 66.559 karakter | 398,1 sn |
+| Hints + BM25-only ana ranking | 46 / 12 / 9 | 0,793 | 0,836 | 0,814 | 9 | 49.849 | 66.580 karakter | 363,0 sn |
+
+Bu tek eşleşmiş dev çalıştırmasında iki RAG ranking profili aynı tarama sayımlarını verdi; BM25-only ana ranking RAG/no-RAG farkını değiştirmedi. Her iki RAG koşulu no-RAG'e göre +4 TP, -3 FP, -4 FN ve +0,064 F1 gösterdi; safe-file FP 12'den 9'a indi. RAG yaklaşık 14,7K daha fazla prompt tokenı ve 66,6K context karakteri ekledi. Tek zamanlama tekrarından BM25-only'nin daha hızlı olduğu sonucu çıkarılmamalıdır.
+
+Sonuç: BM25-only değişikliği retrieval-only proxy'sinde daha iyi görünse de tam tarama kazanımı getirmedi; bu nedenle varsayılan RRF ağırlıkları **değiştirilmedi**. Bu iç dev sonucu tuning kanıtıdır, final/bağımsız sonuç değildir. Özellikle daha güçlü safe/vulnerable human relevance judgement'ı, 30 eski dev fixture için provenance/source-group incelemesi, birden çok tekrar ve yeni bağımsız kaynak holdout'u bekliyor. Ham raporlar yerel `reports/bench_qwen2.5-coder-7b_{hints,rag-hints}_20261209-000614.json`, `...001259.json`, `...001911.json` adlarıyla bulunur; arşivlenmez.

@@ -105,6 +105,9 @@ class Retriever:
         self.knowledge_without_hints = cfg["rag"].get("knowledge_without_hints", False)
         self.knowledge_semantic_fallback = cfg["rag"].get("knowledge_semantic_fallback", False)
         self.example_selection = cfg["rag"].get("example_selection", "paired")
+        self.example_dense_language_weight = float(cfg["rag"].get("example_dense_language_weight", 0.5))
+        self.example_dense_global_weight = float(cfg["rag"].get("example_dense_global_weight", 0.5))
+        self.example_bm25_weight = float(cfg["rag"].get("example_bm25_weight", 4.0))
         if self.example_selection not in {"paired", "safe_only"}:
             raise ValueError("rag.example_selection must be 'paired' or 'safe_only'")
 
@@ -182,7 +185,9 @@ class Retriever:
             lists = dense_language + dense_global + lexical
             # Dev retrieval ablation favored BM25: retain dense semantic fallback, but give exact
             # code-token overlap four times the weight of either dense channel.
-            weights = [0.5] * len(queries) + [0.5] * len(queries) + [4.0] * len(queries)
+            weights = ([self.example_dense_language_weight] * len(queries)
+                       + [self.example_dense_global_weight] * len(queries)
+                       + [self.example_bm25_weight] * len(queries))
             fused_hits = rrf(lists, weights=weights)
             records = []
             for hit in fused_hits:
