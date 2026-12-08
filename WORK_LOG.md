@@ -1,0 +1,121 @@
+# VulnScan Ortak Çalışma Kaydı
+
+Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları sona ekleyin; eski kayıtları silmeyin. Her kayıtta tarih/saat (Europe/Istanbul), iş/karar, değişen dosyalar, çalıştırılan komutlar ve sonuç, açık konular, sonraki adım yer alır.
+
+## 2026-12-07 23:18 — Başlangıç durumu ve ortam incelemesi
+
+- **İş/karar:** GitHub projesi ve teslim dosyaları incelendi; bu ortak kayıt başlatıldı.
+- **Durum:** Repo `main` dalında `origin/main` ile aynı commit'te. README'de grup no/üye placeholder'ları var; MIT lisansında hak sahibi placeholder'ı var. `HOW_TO_RAG_UBUNTU_WSL.md` mevcut. `rag.zip` mevcut ve daha önce zip bütünlüğü kontrol edilmiş.
+- **Önceden yapılan hazırlık:** Repo bu klasöre `script-secure/` altına klonlandı; tutorial, README teslim bölümü, MIT lisans taslağı ve zip hazırlanmıştı. Henüz GitHub'a push yapılmamıştı.
+- **Komutlar/sonuç:** `git status --short --branch` → README değişik, tutorial/LICENSE/rag.zip untracked; `ollama list` → tutorial'ın istediği modeller kurulu değil; `python3 --version` → 3.10.12; `uname -a` → Ubuntu 22.04 yerel kernel, WSL değil; boş disk alanı yaklaşık 20 GB.
+- **Doğrulama sınırı:** Bu ortamda tutorial'ı olduğu gibi WSL'de uçtan uca çalıştırmak mümkün değil. Python 3.11+, Ollama modelleri ve gerçek WSL kurulumu yok. Model indirme/kurulum henüz yapılmadı.
+- **Açık konular:** Grup numarası/üyeler ve MIT copyright hak sahibi ekipten gelecek. README'deki RTX 3080 benchmark sonuçları bu ortamda yeniden üretilmedi. GitHub push yapılmadı.
+- **Sonraki adım:** Eski proje planını mevcut repo gerçeklerine göre güncelle; tutorial/README/MIT/zip ve uygulama akışındaki tutarsızlıkları düzelt; yapılabilen yerel kontrolleri kaydet.
+
+## Kayıt şablonu
+
+### YYYY-MM-DD HH:MM — Kısa başlık
+
+- **İş/karar:**
+- **Dosyalar:**
+- **Komutlar/sonuç:**
+- **Açık konular:**
+- **Sonraki adım:**
+
+### 2026-12-07 23:29 — Yerel kapsam ve indeksleme denemesi
+
+- **İş/karar:** Kaynak kodu mevcut dil kapsamı açısından kontrol edildi; plan belgesini depodaki gerçek durumla eşitledim. Python uygulama/backend dili, taranan dillerden ayrı tutuldu. Repo şu an Python, JavaScript/TypeScript, PHP, Java/Kotlin, C#, Go ve Ruby uzantılarını algılıyor; C/C++ mevcut değil. Proje planı kişi bazlı atama içermeyecek şekilde teslim akışına göre yenilendi.
+- **Dosyalar:** `../proje_yol_haritasi.md` yeniden yazıldı. `HOW_TO_RAG_UBUNTU_WSL.md` Python 3.10+/tomli ve Ollama embedding hata giderme notu içeriyor. README'de 3.10 yerel hızlı build sayıları ve benchmark'ın yeniden çalıştırılmadığı açıklandı. `requirements.txt` ve `vulnscan/config.py` Python 3.10 TOML uyumluluğunu içeriyor.
+- **Komutlar/sonuç:** `.venv` Python 3.10.12 ile oluşturuldu, gereksinimler kuruldu. `python -m vulnscan --help` çalıştı. Önceki kontrol: `python -m unittest discover -s tests` → 18 test başarılı. `download --only cwe,owasp` + `build` → 956 CWE, 5.642 bilgi parçası, 657 kod örneği, 0 CVE (NVD/KEV bu hızlı çalıştırmaya dahil edilmedi).
+- **RAG denemesi:** Mevcut `bge-m3:latest` embedding modeliyle geçici config üzerinden ingestion 5.568/5.642 bilgi belgesine ulaştıktan sonra Ollama HTTP 500 `unsupported value: NaN` ile durdu. Bu nedenle tam indeks ve uçtan uca RAG taraması doğrulanmış sayılamaz. Tutorial'ın önerdiği `qwen3-embedding:0.6b` indirmesi bağlantı yavaşlığı nedeniyle 159/639 MB (%25) civarında durduruldu; model tamamlanmadı. Kısmi `vectordb/` gitignore altında kalıyor ve teslim arşivine alınmıyor.
+- **Ortam sınırı:** Test ortamı yerel Ubuntu 22.04; gerçek WSL değil. WSL tutorial'ı ekipteki gerçek WSL üzerinde hâlâ denenmeli. README'deki önceden alınmış RTX 3080 benchmark sonuçları bu klonda yeniden üretilmedi.
+- **Açık konular:** Grup/üye alanları ve MIT copyright sahibi ekip tarafından doldurulacak. Hoca ile “RAG eğitimi” ifadesinin beklentisi ve C/C++ kapsamı teyit edilecek. GitHub'a push yapılmadı.
+- **Sonraki adım:** Çalışma planındaki teslim kontrol listesini takip et; ZIP'i güncel README/tutorial/lisans/kaynak/çalışma kaydıyla üret ve bütünlüğünü kontrol et.
+
+### 2026-12-07 23:29 — README ve teslim arşivi kontrolü
+
+- **İş/karar:** README kurulumunu Ubuntu/WSL tutorial'ına bağladım ve varsayılan modellerin her makinede kurulu olduğu izlenimini kaldırdım. ZIP'e çalışma kaydını ekledim.
+- **Dosyalar:** `README.md`, `rag.zip`.
+- **Komutlar/sonuç:** ZIP içinde 56 dosya var. `unzip -t` / Python `ZipFile.testzip()` → hata yok. README, LICENSE, tutorial, WORK_LOG ve `vulnscan/ingest.py` arşivde mevcut. `.git`, `.venv`, üretilmiş veri ve vektör indeksi dışarıda.
+- **Açık konular:** Arşiv README değişikliğinden hemen önce üretildi; son README değişikliğini de içerecek şekilde yeniden üretip tekrar kontrol etmek gerekiyor. Ayrıca RAG ingestion hâlâ tamamlanmadı.
+- **Sonraki adım:** Arşivi son README ile tekrar üret ve doğrula; teslim öncesi gerçek Ubuntu/WSL ve modelle uçtan uca yeniden dene.
+
+### 2026-12-07 23:30 — Son arşiv üretimi
+
+- **İş/karar:** README'nin son kurulum düzeltmesi ve bu kayıt dahil edilerek teslim ZIP'i yeniden üretildi.
+- **Dosyalar:** `rag.zip`.
+- **Komutlar/sonuç:** `rag.zip` Python zipfile ile yeniden oluşturuldu; bütünlük ve gerekli teslim dosyaları (README, LICENSE, HOW_TO_RAG_UBUNTU_WSL, WORK_LOG, kaynak kod) doğrulandı. Arşivde 56 dosya bulunuyor.
+- **Açık konular:** Kullanıcı/ekip alanları hâlâ placeholder; yerel embedding denemesi tamamlanmadı; gerçek WSL'de doğrulama ve GitHub push yapılmadı.
+- **Sonraki adım:** Takım eksik README/lisans alanlarını doldurduktan sonra son ZIP'i tekrar üretmeli, yerel WSL adımlarını denemeli ve GitHub teslim bağlantısını paylaşmalı.
+
+### 2026-12-07 23:31 — Windows README komutu düzeltmesi
+
+- **İş/karar:** README'deki PowerShell örnek yolundaki kaçış karakteri düzeltildi.
+- **Dosyalar:** `README.md`, `rag.zip`.
+- **Komutlar/sonuç:** ZIP güncel dosyalarla yeniden üretilecek; bütünlük kontrolü son adımda tekrarlanacak.
+- **Açık konular:** WSL uçtan uca deneme ve gerçek RAG ingest hâlâ bekliyor.
+- **Sonraki adım:** Arşiv bütünlüğü kontrolü.
+
+### 2026-12-07 23:32 — Ingestion tekrar davranışı düzeltildi
+
+- **İş/karar:** `vulnscan/ingest.py` kontrolünde seçilen koleksiyonun her ingestion başında `recreate` edildiği doğrulandı. Tutorial'daki NaN hata maddesini buna göre düzelttim: aynı `ingest` komutunu tekrar çalıştırmak koleksiyonu sıfırdan kurar.
+- **Dosyalar:** `HOW_TO_RAG_UBUNTU_WSL.md`, `WORK_LOG.md`, `rag.zip`.
+- **Komutlar/sonuç:** ZIP güncel tutorial ve kayıtla yeniden üretildi; bütünlük ile teslim dosyalarının varlığı kontrol edildi.
+- **Açık konular:** Embedding HTTP 500 hatasının kök nedeni belirlenmedi ve Qwen modeli bu ortamda tamamlanmadı.
+- **Sonraki adım:** Ubuntu/WSL'de Ollama embedding modeliyle RAG ingest'i ve örnek taramayı uçtan uca doğrula.
+
+### 2026-12-07 23:59 — Kurulu küçük modeller ve kısmi RAG pilotu
+
+- **İş/karar:** Kullanıcı sorusu üzerine bilgisayarda zaten kurulu modellerle küçük bir ön benchmark yapıldı; 7B+ model indirilmedi. Geçici `/tmp/vulnscan-local-test.toml` kullanıldı (`llm_model=phi4-mini:3.8b-q4_K_M`, `embed_model=bge-m3:latest`); proje varsayılan config'i değiştirilmedi.
+- **RAG durumu:** BGE-M3 ile 657/657 code_examples embedding'i başarıyla tamamlandı. Knowledge koleksiyonu 5.568/5.642 kayıt; aynı embedding'le SQLi sorgusu doğru CWE-89/OWASP Query Parameterization sonuçlarını getirdi. Code-example sorgusu SQLi için Java JDBC, JPQL ve JavaScript örneklerini ilk üç sonuçta gösterdi. CVE koleksiyonu boş (0 kayıt). `doctor` knowledge ve code_examples koleksiyonlarını gördü.
+- **Ön benchmark:** `bench --only python/` yalnızca iki dosya (shop_api.py ve notes_api_safe.py), toplam 6 etiketli açık üzerinde çalıştı; tüm koşularda hints açık.
+  - `phi4-mini:3.8b-q4_K_M --no-rag`: precision 0.00, recall 0.00, F1 0.00; TP 0, FP 8, FN 6; 33.4 sn.
+  - `qwen3:1.7b --no-rag`: precision 0.50, recall 0.67, F1 0.57; TP 4, FP 4, FN 2; 29.1 sn.
+  - `qwen3:1.7b` RAG+hints: precision 0.38, recall 0.50, F1 0.43; TP 3, FP 5, FN 3; 34.9 sn.
+  - `qwen3:0.6b --no-rag`: precision 0.25, recall 0.33, F1 0.29; TP 2, FP 6, FN 4; 18.5 sn.
+- **Yorum/sınırlama:** Bu iki dosyalık mini pilot model seçimi veya RAG etkisi hakkında genelleme yapmaya yetmez; küçük modeldeki tek RAG koşusu bu örneklerde skoru düşürdü. RAG bağlamı yine de retrieval ile bulundu. Daha büyük ve code-specific bir 7B adayla aynı kapsamı tekrar ölçmek ve daha sonra bütün benchmark dillerini çalıştırmak gerekir.
+- **Dosyalar/çıktılar:** Benchmark raporları `reports/` altında oluşturuldu; gitignore nedeniyle teslim ZIP'ine alınmıyor. `rag.zip` güncel WORK_LOG ile yenilendi.
+- **Açık konular:** Qwen embedding modeli kurulu değil; BGE-M3 denemesi knowledge koleksiyonunda NaN hatasına uğramıştı. 7B aday henüz indirilmedi. WSL testi, C/C++ kapsam teyidi, grup/üye ve copyright alanları açık.
+- **Sonraki adım:** Kaynak kod odaklı, 7B sınırındaki Qwen2.5-Coder modelini (Ollama kataloğundaki 7B varyantı yaklaşık 4.7 GB) aday olarak test edin; indirmeden önce diskteki 19 GB boş alanı ve %95 kullanım oranını göz önünde bulundurun. Aynı iki Python dosyasında önce no-RAG/hints, sonra RAG+hints çalıştırıp sonra tüm 7 dil benchmark'ına geçin.
+
+### 2026-12-08 00:02 — Disk alanı salt okunur envanteri
+
+- **İş/karar:** 7B model indirmesi öncesi disk kullanımı incelendi. Kullanıcı açıkça hiçbir şeyin silinmemesini istedi; yalnızca listeleme yapıldı, dosya/cache temizliği veya model indirmesi yapılmadı.
+- **Komutlar/sonuç:** `df -h / /home/muhammed` → 366 GB disk, 329 GB kullanım, 19 GB boş (%95). `du` ve `find` ile en büyük klasör/dosyalar listelendi. Büyük alan adayları: pip ve rattler cache'leri (yaklaşık 11 GB + 11 GB), VS Code C/C++ browse DB (7.8 GB), NVIDIA SDK/indirilenleri (24 GB + 12 GB), Android SDK/emülatör verileri (21 GB + yaklaşık 9.4 GB), Hugging Face cache (6.6 GB), Gradle cache/wrapper (8.1 GB), Chrome profili/cache (8.5 GB).
+- **Açık konular:** Cache temizliği paketleri/modelleri tekrar indirmeyi gerektirebilir; NVIDIA/Android/emülatör/profil verisi silinmesi kullanıcı verisini veya geliştirme ortamını etkileyebilir. Hiçbiri otomatik olarak silinebilir kabul edilmedi.
+- **Sonraki adım:** Kullanıcı adayları görüp hangilerinin temizlenebileceğine karar versin; karar verilmeden hiçbir silme işlemi yapma.
+
+### 2026-12-08 00:05 — Android alanı temizleme isteği ve engel
+
+- **İş/karar:** Kullanıcı Android SDK/emülatör alanını silmemi istedi. Hedefleri inceleyince `~/Android/Sdk` 21 GB (NDK 16 GB, system-images 2.4 GB) ve `~/.android/avd` 9.4 GB görüldü. Android süreçleri çalışmıyordu. Toplu silme komutu otomatik güvenlik denetimi tarafından reddedildi; dosyaların hiçbirine dokunulmadı ve bu denetim atlatılmadı.
+- **Araç kontrolü:** SDK altında `sdkmanager`/`avdmanager` bulunmadı; Android Studio snap kurulu. Kullanıcı verisi ve emülatör durumunun kaybolmaması için alternatif yıkıcı komut çalıştırılmadı.
+- **Bölüm düzeni:** `lsblk` salt okunur çıktısı Windows NTFS bölümünü (`nvme0n1p3`, 557.2 GB), aradaki Windows Recovery bölümünü (`p4`, 1 GB) ve Linux ext4 root bölümünü (`p5`, 372.7 GB) gösterdi. Bölüm boyutlarına dokunulmadı.
+- **Açık konular:** Android SDK/AVD temizliği Android Studio/Device Manager arayüzünden kullanıcı tarafından yapılabilir; Windows C: bölümündeki boş alan bilinmiyor. C:'yi küçültüp Linux root'u genişletmek aradaki Recovery bölümünü taşımayı gerektirebilir.
+- **Sonraki adım:** Android SDK paketlerini ve Medium_Phone AVD'sini Android Studio'nun SDK Manager/Device Manager ekranlarından kaldır; Windows bölümünü küçültmeden önce yedek al ve bölüm düzeni için dikkatli, çevrimdışı GParted planı kullan.
+
+### 2026-12-08 02:17 — Qwen2.5-Coder 7B indirildi ve pilot karşılaştırma yapıldı
+
+- **İş/karar:** Kullanıcı onayıyla `qwen2.5-coder:7b` indirildi ve mevcut iki Python benchmark dosyasında aynı modelin RAG kapalı/açık koşuları çalıştırıldı. Repo `config.toml` değiştirilmedi; testte geçici `/tmp/vulnscan-qwen7b-pilot.toml` kullanıldı: BGE-M3 embedding, `num_ctx=8192`, `num_predict=2048`, `think=false`. Bu ayarlar uzun model yanıt süresini sınırlamak için pilot içindir.
+- **Model:** `qwen2.5-coder:7b`, Ollama ID `dae161e27b0e`, model boyutu 4.7 GB. İndirme tamamlandı. Disk boş alanı model öncesi 19 GB iken son kontrolde 16 GB (disk kullanımı %96).
+- **Veri ve indeks:** Benchmark Python filtresi iki dosya ve 6 etiketli açıktan oluşuyor. BGE-M3 ile knowledge 5.568/5.642, code_examples 657/657; CVE indeksi 0. RAG bağlamı retrieval ile başarıyla geldi.
+- **Sonuç — RAG kapalı + hints:** Precision 0.44, recall 0.67, F1 0.53; TP 4, FP 5, FN 2; location recall 0.83; süre 320.7 sn.
+- **Sonuç — RAG açık + hints:** Precision 0.80, recall 0.67, F1 0.73; TP 4, FP 1, FN 2; location recall 0.83; güvenli dosyalarda FP 0; retrieval 20 sn; toplam süre 448.2 sn.
+- **Yorum/sınırlama:** Bu küçük Python pilotunda RAG yanlış alarmları azalttı, recall aynı kaldı; ancak 2 dosya/6 etiket model veya RAG başarısı hakkında genelleme için yeterli değil. Model taraması yavaş: bu ayarlarda iki Python dosyasının koşuları 5.3 ve 7.5 dakika sürdü. Tüm 14 dosyalı çok dilli benchmark belirgin şekilde daha uzun sürebilir. README'deki önceki RTX 3080 süreleri bu donanımı temsil etmiyor.
+- **Raporlar:** `reports/bench_qwen2.5-coder-7b_hints_20261208-020946.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-021717.json`; reports gitignore altında ve ZIP'e alınmıyor.
+- **Diğer deneme:** Qwen3 1.7B ile tüm benchmark komutu başlatıldı, fakat kullanıcı araya girip model indirme önceliğini belirttiği sırada koşu kesildi; tam benchmark sonucu yok.
+- **Açık konular:** Qwen3 embedding modeli yerine BGE-M3 kullanıldı; knowledge indeksinin 74 kaydı eksik. C/C++ kapsamı, WSL uçtan uca doğrulaması ve teslim metadata alanları bekliyor.
+- **Sonraki adım:** İndeksleme hatasını çöz veya tam knowledge indeksini çalışan embedding modeliyle oluştur; ardından 7B pilotunu diğer dil benchmark dosyalarında ölç. Sonuçları küçük örneklem sınırıyla raporla.
+
+### 2026-12-08 13:38 — Gece to-do listesi teknik doğrulaması tamamlandı
+
+- **İş/karar:** Kullanıcının istediği gece çalışma listesi tamamlandı. Qwen2.5-Coder 7B ve BGE-M3 ile tüm knowledge ve code_examples koleksiyonları indekslendi; retrieval/context doğrulandı; tam 14 dosyalı, 47 etiketli çok dilli benchmark RAG kapalı ve açık olarak tamamlandı.
+- **İndeks:** Geçici `/tmp/vulnscan-local-test.toml` ile `ingest --only knowledge` başarılı: `knowledge=5642`, `code_examples=657`; BGE-M3 embedding. `doctor` iki koleksiyonu dolu gösterdi; `cves` boş (0 kayıt), çünkü NVD/KEV indirilmedi. SQLite sayımı da koleksiyon bazında doğrulandı.
+- **Retrieval/context:** SQL injection sorgusu CWE-89/OWASP SQL Injection Prevention; shell komutu sorgusu CWE-78/OWASP OS Command Injection Defense; path traversal sorgusu CWE-26/path traversal kayıtları getirdi. `context benchmark/src/python/shop_api.py --lang tr` beş statik ipucu, Python kod örnekleri, ilgili CWE/OWASP kaynakları ve 11.284 karakterlik prompt bağlamı gösterdi.
+- **Test:** `python -m unittest discover -s tests` → 18 test başarılı. `git diff --check` → temiz.
+- **Tam benchmark ayarları:** `qwen2.5-coder:7b`; temp config `embed_model=bge-m3:latest`, `num_ctx=8192`, `num_predict=2048`, `think=false`, `seed=42`; hints açık; toplam 14 dosya/47 etiket, yedi hedef dil. Repo varsayılan `config.toml` değiştirilmedi.
+- **No-RAG sonucu:** 1.497,7 sn; TP 28, FP 19, FN 19; precision=0,596, recall=0,596, F1=0,596; location recall=0,66; güvenli dosyada FP=18; hata/truncation yok. Rapor: `reports/bench_qwen2.5-coder-7b_hints_20261208-034554.json`.
+- **RAG+hints sonucu:** 2.991,7 sn; TP 31, FP 14, FN 16; precision=0,689, recall=0,660, F1=0,674; location recall=0,766; güvenli dosyada FP=11; retrieval toplam 2:43; hata/truncation yok. Rapor: `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-043552.json`.
+- **Yorum/sınır:** Bu benchmark setinde RAG koşusu 5 daha az yanlış alarm, 3 daha çok doğru bulgu verdi; süre yaklaşık iki katına çıktı. Sonuç yalnızca bu 47 etiketli örnek ve bu tek model/ayar için geçerlidir; dış depolar veya genel başarı için kanıt değildir.
+- **Dosyalar:** README'ye doğrulanmış yerel benchmark tablosu, koşul/ayarlar ve rapor adları eklendi. `WORK_LOG.md` güncellendi; `rag.zip` README ve kayıt dosyasının güncel kopyalarıyla yeniden üretildi.
+- **Açık konular:** C/C++ desteği yok; C/C++ kapsam teyidi, WSL'de uçtan uca tekrar, grup/üye ve lisans hak sahibi placeholder'ları, CVE verisi/indeksi ve GitHub push henüz yapılmadı. Kullanıcı Android dosyalarının silinmesini istemiş olsa da otomatik güvenlik denetimi `rm -rf` komutunu reddetmişti; hiçbir dosya silinmedi.
+- **Sonraki adım:** Grup/üye/hak sahibi bilgilerini teslimden önce doldurun; WSL'de tutorial'ı tekrarlayın; bu belirsiz kalan teslim konularını ve Android temizliğini tamamlayın. GitHub'a henüz push yapılmadı.

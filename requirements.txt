@@ -4,3 +4,4 @@ numpy>=1.26
 PyYAML>=6.0
 defusedxml>=0.7
 rich>=13.0
+tomli>=2.0; python_version < "3.11"

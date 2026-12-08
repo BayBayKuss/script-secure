@@ -1,6 +1,20 @@
 # VulnScan: Yerel LLM + RAG ile Backend Güvenlik Açığı Tarayıcı
 
-Secure Coding dersi projesi. Kaynak kodu (Python, JavaScript/TypeScript, PHP, Java/Kotlin, C#, Go, Ruby)
+## Grup ve teslim bilgileri
+
+- Ders: Script Language
+- Uygulama dili: Python (tarayıcı hedef kod dilleri: Python, JavaScript/TypeScript, PHP, Java/Kotlin, C#, Go ve Ruby)
+- Grup numarası: **[GRUP NUMARASINI EKLEYİN]**
+- Grup üyeleri: **[ÜYELERİN AD SOYADLARINI EKLEYİN]**
+- Proje lisansı: MIT — ayrıntılar için [`LICENSE`](LICENSE)
+- Ubuntu/WSL kurulum ve RAG çalıştırma rehberi: [`HOW_TO_RAG_UBUNTU_WSL.md`](HOW_TO_RAG_UBUNTU_WSL.md)
+- Teslim arşivi: [`rag.zip`](rag.zip)
+
+> Teslimden önce köşeli parantez içindeki grup/üye alanlarını doldurun. MIT lisansındaki hak sahibi satırını da ekip/grup bilgisiyle güncelleyin. Harici veri kaynaklarının lisansları ayrıca geçerlidir.
+
+Bu repo, kaynak kodu tarayan RAG + lokal LLM aracını ve yeniden üretilebilir veri/indeksleme adımlarını içerir. Arşiv, `.git/` ve üretilmiş veri tabanı olmadan taşınabilir proje kopyasıdır; indeks tutorial'daki komutlarla yeniden oluşturulur.
+
+Script Language dersi projesi. Kaynak kodu (Python, JavaScript/TypeScript, PHP, Java/Kotlin, C#, Go, Ruby)
 **tamamen yerel** çalışan bir LLM ile analiz eder; bilinen açık sınıflarını (SQLi, XSS, komut enjeksiyonu,
 deserialization, SSRF, XXE, path traversal ...) ve statik araçların göremediği **iş mantığı / "0-day" tarzı
 açıkları** (IDOR, yetki eksikliği, race condition, istemciden gelen fiyata güvenme ...) bulmaya çalışır.
@@ -70,7 +84,7 @@ Kurulumda öğrenilenler (bunlar `vulnscan/analyzer.py` içinde uygulanıyor):
 | Kaynak | İçerik | Kayıt | Lisans |
 |---|---|---|---|
 | [MITRE CWE](https://cwe.mitre.org/data/downloads.html) (XML) | Açıklama, sonuçlar, önlemler, gözlenen CVE'ler, gösterim kod örnekleri | 956 CWE → 2.244 doküman + 549 kod örneği | MITRE kullanım koşulları |
-| [OWASP Cheat Sheet Series](https://github.com/OWASP/CheatSheetSeries) | Dil ve framework bazında güvenli kodlama, bölüm bölüm | 3.311 parça | CC BY-SA 4.0 |
+| [OWASP Cheat Sheet Series](https://github.com/OWASP/CheatSheetSeries) | Dil ve framework bazında güvenli kodlama, bölüm bölüm | Son yerel build'de 3.398 parça | CC BY-SA 4.0 |
 | [NVD CVE API 2.0](https://nvd.nist.gov/developers/vulnerabilities) | 44 web CWE'si için en yeni 120'şer CVE (açıklama, CVSS, ürün) | 3.785 | Kamu malı |
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Sahada aktif istismar edilen CVE'ler | 1.766 (NVD ile birleşik toplam 5.534 CVE) | CC0 |
 | **Elle yazılmış** (`data/curated/*.yaml`) | 7 backend dilinde, framework'e özgü açıklı ve düzeltilmiş kod çiftleri; açıklama, exploit ve düzeltme | 108 çift (Python 21, JS 16, Java 15, PHP 14, C# 14, Go 14, Ruby 14) | Proje |
@@ -81,6 +95,14 @@ bilinçli olarak dışarıda bırakıldı. Yayıncının kendi
 "güvenli" ve "açıklı" etiketleri doğrulanmamış model çıktısı. İncelenen 66 çiftin yalnızca 5'inde "güvenli"
 kod gerçekten daha güvenli bulunmuş. Bu veriyle yapılan DPO eğitimi küçük bir modelin kodlama doğruluğunu
 %59.8'den %21.5'e düşürmüş.
+
+### Yerel hızlı build kaydı (2026-12-07)
+
+Ubuntu 22.04 üzerinde CWE ve OWASP kaynaklarıyla `download --only cwe,owasp` ve `build` çalıştırıldığında
+956 CWE, 5.642 bilgi parçası (2.244 CWE + 3.398 OWASP), 657 kod örneği (108 elle yazılmış + 549 MITRE)
+oluştu. Bu hızlı kurulumda NVD ve CISA KEV indirilmediği için `cves.jsonl` 0 kayıt içerir. README'deki
+3.785 NVD / 5.534 toplam CVE sayıları tam veri indirme için önceki veri görüntüsüne aittir; bu hızlı build
+onları yeniden üretmez. Tam veri miktarı kaynakların güncel sürümüne ve indirme tarihine göre değişebilir.
 
 Üretilen dosyalar (`build` ile):
 - `data/processed/knowledge.jsonl`: CWE + OWASP bilgi parçaları
@@ -94,19 +116,15 @@ Yeni örnek eklemek için `data/curated/<dil>.yaml` dosyasına bir kayıt ekleyi
 
 ## Kurulum
 
-```bash
-python -m venv .venv
-```
+Ubuntu/WSL için uçtan uca kurulum, model seçimi, kaynakları indirme, indeks oluşturma ve örnek tarama adımları [`HOW_TO_RAG_UBUNTU_WSL.md`](HOW_TO_RAG_UBUNTU_WSL.md) dosyasındadır. Hızlı bağımlılık kurulumu:
 
 ```bash
-.venv\Scripts\python -m pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-```bash
-ollama pull qwen3-embedding:0.6b
-```
-
-`config.toml` içinde `llm_model` ve `embed_model` ayarlanır; `gemma4:12b-it-qat` zaten kurulu.
+Windows PowerShell kullanıyorsanız sanal ortamı `.venv\Scripts\python -m pip install -r requirements.txt` ile kurabilirsiniz. `config.toml` içindeki `llm_model` ve `embed_model` bilgisayarınızda Ollama ile kurulu model etiketleriyle eşleşmelidir; depodaki varsayılan model etiketleri her makinede kurulu olmayabilir. Tutorial, daha küçük bir yerel analiz modeli seçme adımını içerir.
 
 ## Kullanım
 
@@ -149,7 +167,29 @@ silip `benchmark/cases/` altına temiz kopyalar ve `benchmark/labels.json` üret
 - "Konum recall'ı", CWE'den bağımsız olarak doğru satırın bulunup bulunmadığını ölçer.
 - Benchmark'taki kodlar RAG'daki örneklerden farklı uygulamalardır (veri sızıntısı yok).
 
-### Sonuçlar (RTX 3080 12 GB)
+### Yerel doğrulama: Qwen2.5-Coder 7B (2026-12-08)
+
+Bu klonda aynı **14 dosya / 47 etiketli açık** `qwen2.5-coder:7b` ile, aynı 7 dil ve aynı hints ayarları kullanılarak çalıştırıldı. RAG koşusu tam `knowledge` (5.642 kayıt) ve `code_examples` (657 kayıt) indeksini kullandı; embedding modeli `bge-m3:latest` idi. Geçici benchmark config'inde `num_ctx=8192`, `num_predict=2048`, `think=false`, `seed=42` ayarlandı; repo varsayılan `config.toml` değiştirilmedi.
+
+| Koşul | Precision | Recall | F1 | TP / FP / FN | Güvenli dosyalardaki FP | Süre |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen2.5-Coder 7B + hints, RAG kapalı | 0.596 | 0.596 | 0.596 | 28 / 19 / 19 | 18 | 24 dk 58 sn |
+| Qwen2.5-Coder 7B + RAG + hints | 0.689 | 0.660 | 0.674 | 31 / 14 / 16 | 11 | 49 dk 52 sn |
+
+Bu tek koşuda RAG, bu benchmark'ta yanlış alarmları 19'dan 14'e düşürdü ve 5 FP azalttı; toplam süre yaklaşık iki katına çıktı. Tam benchmark ve sistem için yine de sınırlı bir veri kümesidir; sonuçları gerçek depolara, başka modellere veya ölçülmeyen diller/açık türlerine genellemeyin. Donanım bu klonda RTX 4060 Laptop GPU (8 GB), Ollama 0.18.2 idi. CVE koleksiyonu boş olduğundan bu koşuda CVE eşlemesi kullanılmadı.
+
+Raporlar `reports/bench_qwen2.5-coder-7b_hints_20261208-034554.json` ve `reports/bench_qwen2.5-coder-7b_rag-hints_20261208-043552.json` dosyalarındadır; `reports/` Git ve teslim ZIP'i dışında tutulur. Aynı koşulları tekrarlamak için Ollama'da `qwen2.5-coder:7b` ve `bge-m3:latest` kurulu, indeksin BGE-M3 ile oluşturulmuş olması ve yukarıdaki geçici ayarların verilmesi gerekir:
+
+```bash
+python -m vulnscan bench --model qwen2.5-coder:7b --no-rag
+python -m vulnscan bench --model qwen2.5-coder:7b
+```
+
+### Önceden alınmış benchmark sonuçları (RTX 3080 12 GB)
+
+Aşağıdaki ölçümler proje yazarının RTX 3080 12 GB, Ollama 0.34 ve tabloda belirtilen model etiketleriyle
+aldığı sonuçlardır. Bu klonda benchmark yeniden çalıştırılmadı. Tutorial'daki Qwen2.5-Coder modeliyle
+aynı skorları beklemeyin.
 
 14 dosya (7 açıklı + 7 güvenli), 47 etiketli açık, Ollama 0.34, modelin varsayılan örnekleme ayarları, thinking açık.
 
