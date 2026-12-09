@@ -371,6 +371,12 @@ Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` ni
 8. Adayları aynı sabit dev üzerinde paired end-to-end ölç; başarısız adayları reddet ve gerekçeyi rapora yaz.
 9. Ancak başarılı ve sabitlenmiş adaydan sonra yeni, kaynak grubu bağımsız holdout hazırla ve bir kez değerlendir.
 
+### Hazır inceleme paketi — 200-vaka SQLi karar değişiklikleri
+
+İnsan incelemesini başlatmak için `reports/sqli_error_review_dev_README.md` ve iki bağımsız JSONL formu üretildi: `reports/sqli_error_review_dev_reviewer_1.jsonl` ve `reports/sqli_error_review_dev_reviewer_2.jsonl`. Paket, no-RAG → ana RAG arasında tahmini değişen 7 vakayı ve reddedilen partial-parameter pair'in ek yanlış alarm verdiği 1 vakayı kapsar. Her kayıtta kaynak kodun yorum/test etiketi temizlenmiş kopyası, ilgili retrieved örneklerin kodu ve iki bağımsız değerlendirici için boş source-to-sink, safe/vulnerable, relevance ve hata türü alanları bulunur. `reports/sqli_error_review_dev_answer_key.jsonl` beklenen etiket ve model bulgularını tutar; iki reviewer formu doldurana kadar açılmamalıdır.
+
+Bu sekiz vaka yalnızca geliştirme teşhisidir ve aynı OWASP BenchmarkJava kaynağından gelir. İnsan puanı veya yeni bağımsız holdout yerine geçmez. Kaynak snippet'leri, anahtar ve formlar `reports/` altında ignore edilir; Git/ZIP'e alınmaz. Paket doğrulaması: her iki reviewer dosyasında aynı sekiz `FLOW-*` referansı, cevap anahtarında sekiz vaka; blinded formlarda expected/predicted label alanı veya orijinal BenchmarkTest kimliği bulunmaması.
+
 Bu yol haritasının mevcut tamamlanma durumu: Juliet adapter, ilk heldout pilotu, 47-grupluk dev baseline'ı, iki Juliet ablation'ı, 200-vaka/four-CWE OWASP examples-only ablation'ı ve bir özel SQLi pair deneyi tamamlandı. Sabit-boolean prompt'u ve özel pair reddedildi. Knowledge kapalı profil iki dev kaynakta kaliteyi koruyup prompt/context maliyetini azalttı; safe-file yanlış alarmlarını azaltmadığı ve independent holdout'ta doğrulanmadığı için henüz final varsayılan kararı değil. Aynı JDBC örnek çiftinin hem dört vulnerable vakayı yakalayan hem üç güvenli vakada alarm oluşturan retrieval farkları, hata nedeninin örnek seçimi kadar LLM'in source/reaching-definition muhakemesinde olduğunu gösteriyor. 361 retrieval adayı insan etiketlemesi, hata taksonomisi ve yeni bağımsız holdout hâlâ eksik. Bu kanıt RAG'in genel tespit kalitesinin iyileştiğini göstermiyor; yalnızca context verimliliği adayı destekliyor.
 
 ### Sonraki deney — SQLi guard örneğinin kabul kapısı (2026-12-09)

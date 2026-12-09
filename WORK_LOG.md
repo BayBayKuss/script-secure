@@ -351,3 +351,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Kısmi SQL parametrizasyonu için authored safe/vulnerable çift yalnız `reports/` altındaki geçici indekste denendi. Ana RAG'e göre 83/77/17, F1 0,6385, safe-file FP 71 oldu; yalnız safe `BenchmarkTest01213` yeni alarm aldı ve hiçbir vulnerable vaka kazanılmadı. Pair reddedildi; ana korpus/index değişmedi.
 - Aday index kurulurken BGE-M3 knowledge embedding'i NaN hatası verdi. Aday deneyi için mevcut knowledge koleksiyonu izole indekse kopyalandı ve yalnız code-example koleksiyonu yeniden gömüldü. Ham veri ve raporlar ignore edilen `reports/` altında kaldı.
 - `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md` ve bu çalışma kaydı güncellendi; `rag.zip` takipli 134 proje dosyasından yeniden üretildi. Zip bütünlüğü ve dışlama filtresi geçti. Test suite bu adımda çalıştırılmadı; benchmark ve build/ingest işlemleri yürütüldü.
+
+## 2026-12-09 — Körlenmiş SQLi hata inceleme paketi
+
+- No-RAG → ana RAG kararı değişen dört vulnerable hit ve üç safe false-positive vakası, ayrıca reddedilen partial-parameter pair'de yeni alarm alan bir safe vaka seçildi (toplam 8 vaka).
+- İki bağımsız reviewer için aynı sırada olmayan, expected/model sonucu göstermeyen JSONL formları üretildi. Source-to-sink akışı, safe/vulnerable/uncertain değerlendirmesi, retrieval relevance (0–3) ve hata taksonomisi alanları hazırlandı. Yorumlar ve BenchmarkTest kimlikleri inceleme kopyalarından temizlendi; cevap anahtarı ayrı dosyada tutuluyor.
+- Dosyalar `reports/sqli_error_review_dev_README.md`, `reports/sqli_error_review_dev_reviewer_{1,2}.jsonl` ve `reports/sqli_error_review_dev_answer_key.jsonl`; tümü ignore edilen yerel klasörde, ZIP/Git dışında. Bu hazırlık insan etiketlemesi değildir; sekiz vaka tek OWASP dev kaynağıdır, holdout sayılmaz.
+- Plan ve rapor, paketin kullanım sırasını ve sınırlılığını kaydetti. Sonraki kapı: iki kişi bağımsız değerlendirsin, uyuşmazlığı uzlaştırsın, sonra cevap anahtarını açıp retrieval/model hatası nedenini sınıflandırsın.
