@@ -552,3 +552,18 @@ Juliet ablation'ındaki `top_k_knowledge=0` context verimliliği adayını sına
 Per-CWE TP/FP/FN ve safe-file FP değerleri de aynı kaldı: CWE-22 19/16/6 ve 16 safe FP; CWE-78 25/24/0 ve 24; CWE-79 14/13/11 ve 7; CWE-89 25/23/0 ve 23. Knowledge belgelerini kapatmak 22.684 token (%5,8) ve 108.633 context karakteri (%33,9) azalttı; toplam süre 4,4 sn (%0,4) daha kısa oldu. Bu, 200-vaka dev ölçümünde **kalite kaybı olmadan daha kısa prompt/context** sağladı; hiçbir safe-file yanlış alarmını temizlemedi ve F1'i artırmadı.
 
 Juliet 94-vaka dev sonucu da aynı yönü destekliyor: examples-only kaliteyi ve vaka tahminlerini korudu; token %8,3, context %42,9 ve süre %7,1 azaldı (§19). İki kaynağın bu geliştirme sonuçları, knowledge kapatmayı context verimliliği için güçlü bir aday yapar, fakat daha az bağlamın başka dillerde/CWE'lerde veya görülmemiş source-group'ta aynı kalacağını kanıtlamaz. Üretim config'i bu aşamada değiştirilmedi; independent holdout/final review ve 361 retrieval adayının insan relevance etiketleri hâlâ bekliyor. Bu iki OWASP raporu ve trace `reports/` altında kalır; GPL-2.0 kaynak verisi repoya veya ZIP'e alınmaz.
+
+## 21. Güncel 200-vaka RAG / no-RAG farkı ve kısmi parametreleme çifti
+
+2026-12-09'da önceki 200-vaka OWASP BenchmarkJava geliştirme manifesti yeniden no-RAG tarandı ve güncel ana RAG profiliyle eşleştirildi. İki rapor da aynı vaka manifestini (`c313cd99bea6332071fe3b96d61ac4698284d721d74aacc7117e7cc783a9c691`), OWASP revision `cf1a3e951c25e07dee587d5d6f5474f22f81928c`, Qwen2.5-Coder 7B ve BGE-M3 kullandı.
+
+| Profil | TP / FP / FN | F1 | Safe-file FP / 100 | Prompt tokenı | Süre |
+|---|---:|---:|---:|---:|---:|
+| no-RAG | 79 / 75 / 21 | 0,6220 | 67 | 327.201 | 901,6 sn |
+| Ana paired RAG | 83 / 76 / 17 | 0,6409 | 70 | 392.275 | 999,8 sn |
+
+RAG dört vulnerable vakayı ek olarak buldu, üç safe dosyada yeni alarm verdi. Değişen yedi kararın hepsinde aynı trusted-constant / JDBC prepared-statement contrast çifti ve CWE-89 bilgi belgesi seçilmişti. Bu sonuç RAG'in bu geliştirme örneklemindeki recall/F1 artışını ve safe-file yanlış alarm maliyetini birlikte gösterir; bağımsız holdout sonucu değildir.
+
+Ardından `PreparedStatement` içindeki bir `?` parametresiyle beraber sorgunun başka bir parçasına string birleştirme yapan, safe/vulnerable eşleşmiş yeni bir SQLi çifti geçici ve izole bir indekste denendi. Aday, 200-vaka manifestinde ana RAG'e göre 83/77/17, F1 0,6385 ve 71 safe-file FP verdi; ana RAG 83/76/17, F1 0,6409 ve 70 safe-file FP idi. Hiçbir yeni vulnerable vaka yakalanmadı; safe `BenchmarkTest01213` yeni yanlış alarma dönüştü. İzde model, sabit koşulun güvenli constant dalını seçtiğini göremedi. Çift reddedildi; ana curated corpus ve ana index değiştirilmedi. İzole deneyde BGE-M3'ün mevcut knowledge belgelerinden bir embedding isteği NaN nedeniyle hata verdi; knowledge koleksiyonu kopyalanıp yalnız yeni code-example koleksiyonu yeniden gömülerek aday taraması tamamlandı. Bu geçici indeks `reports/` altındadır ve teslim dışıdır.
+
+**Karar ve sonraki adım:** Yeni pair retrieval'in kendi başına safe-flow muhakemesini düzeltmedi; bu yüzden yeni örnek eklemek yerine safe yanlış alarm akışlarını sınıflandırmak gerekir. Öncelik, 400-vaka ölçümündeki RAG ile değişen beş safe dosyanın ve bu güncel ölçümdeki üç yeni safe alarmın source → guard/transform → SQL sink zincirini iki değerlendiriciyle kaydetmek; sonra 361 pooled retrieval adayından SQLi altkümesini bağımsız etiketlemektir. Retrieval ağırlığı, prompt, model veya ana korpus bu değerlendirmeden önce değiştirilmemelidir.

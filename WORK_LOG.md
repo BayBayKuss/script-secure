@@ -343,3 +343,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Default paired RAG: TP/FP/FN 83/76/17, F1 0,6409, safe-file FP 70/100, 392.275 token, 320.606 context char, 999,8 sn. Examples-only aynı TP/FP/FN, F1, safe-file FP ve tüm CWE kırılımlarını verdi; token 369.591 (-22.684, -5,8%), context 211.973 (-108.633, -33,9%), süre 995,4 sn (-4,4).
 - Juliet 94-dev context ablation'ı da kaliteyi değiştirmeden maliyeti düşürmüştü. Birlikte bu, knowledge belgelerini kapatmanın iki dev kaynağında context verimliliği kazancı olduğunu gösterir; tespit kalitesi yükselmedi, safe-file FP azalmadı ve bağımsız holdout kanıtı yok. Config default'u değiştirilmedi.
 - Plan ve rapor güncellendi. Sonraki işler: 361 pooled retrieval adayının iki-bağımsız-reviewer etiketlemesi, OWASP safe-FP trace incelemesi, gerekirse daha önce görülmemiş repository/source-group ile final validation. Benchmarklar dış dataset'i repoya/ZIP'e kopyalamadan çalıştı; test suite çalıştırılmadı.
+
+## 2026-12-09 — No-RAG karşılaştırması ve PreparedStatement pair kabul kararı
+
+- Aynı sabit 200-vaka OWASP manifestinde güncel no-RAG koşusu tamamlandı: 79/75/21 TP/FP/FN, F1 0,6220, 67 safe-file FP, 327.201 prompt tokenı, 901,6 sn. Eşleşmiş ana RAG 83/76/17, F1 0,6409, 70 safe-file FP, 392.275 token, 999,8 sn verdi.
+- RAG dört vulnerable vakayı buldu, üç safe vakada yeni alarm yarattı. Yedi değişen kararın hepsinde aynı trusted-constant/JDBC contrast pair seçilmişti.
+- Kısmi SQL parametrizasyonu için authored safe/vulnerable çift yalnız `reports/` altındaki geçici indekste denendi. Ana RAG'e göre 83/77/17, F1 0,6385, safe-file FP 71 oldu; yalnız safe `BenchmarkTest01213` yeni alarm aldı ve hiçbir vulnerable vaka kazanılmadı. Pair reddedildi; ana korpus/index değişmedi.
+- Aday index kurulurken BGE-M3 knowledge embedding'i NaN hatası verdi. Aday deneyi için mevcut knowledge koleksiyonu izole indekse kopyalandı ve yalnız code-example koleksiyonu yeniden gömüldü. Ham veri ve raporlar ignore edilen `reports/` altında kaldı.
+- `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md` ve bu çalışma kaydı güncellendi; `rag.zip` takipli 134 proje dosyasından yeniden üretildi. Zip bütünlüğü ve dışlama filtresi geçti. Test suite bu adımda çalıştırılmadı; benchmark ve build/ingest işlemleri yürütüldü.
