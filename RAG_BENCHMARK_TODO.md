@@ -53,6 +53,8 @@ python scripts/benchmark_juliet_java.py \
 
 - [x] 282 vakalık `dev`, `per-group=3` manifesti hazırlandı; 47 grup ve 141/141 dengeli etiket doğrulandı. Bu manifest yerel ve ignored `reports/` altındadır.
 - [x] İlk büyük koşu kullanıcı duraklatmasıyla 424/1074 parçadayken kesildi; ikinci koşu CUDA hatasıyla 1/1074 parçadayken durduruldu. İkisinde de geçerli metrik raporu oluşmadı.
-- [ ] Ollama GPU offload'ını düzelt ve doğrula.
+- [ ] Ollama GPU offload'ını düzelt ve doğrula. **Güncel bulgu:** `ollama stop` sonrası kısa Qwen isteği `OK` döndürdü, ancak `ollama ps` hâlâ yaklaşık `60% CPU / 40% GPU` gösteriyor; GPU kapısı geçilmedi. Ollama journal'ında `ggml_cuda_init: failed to initialize CUDA: unknown error` ve `failure during GPU discovery` görünüyor. Kernel günlüğünde eski Ollama runner PID'si `1118775` için NVIDIA `Xid 31` MMU fault kaydı var. `sudo -n systemctl restart ollama` parola istedi; kullanıcı oturumu olmadan doğrudan `systemctl restart ollama` polkit kimlik doğrulamasında beklediği için iptal edildi. Henüz tam GPU offload doğrulanmadı.
 - [ ] Aynı koşuyu no-RAG + RAG birlikte tamamla.
 - [ ] Tam raporları analiz et ve çalışma kaydına ekle.
+
+**Kullanıcı terminalinde gereken adım:** `sudo systemctl restart ollama` komutunu çalıştırıp ardından kısa Qwen isteği ve `ollama ps` kontrolünü yap. `ollama ps` GPU-only offload gösterene kadar benchmark'ı başlatma.

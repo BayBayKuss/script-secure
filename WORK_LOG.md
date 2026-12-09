@@ -491,3 +491,12 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - **Dosyalar:** `RAG_BENCHMARK_TODO.md`; arşiv güncel tracked dosyaları içerecek şekilde yeniden üretildi.
 - **Doğrulama:** Benchmark sürecinin artık çalışmadığı, todo adımlarının komut/config ile tutarlı olduğu, `git diff --check` ve ZIP bütünlüğü kontrol edilecek. Otomatik test çalıştırılmadı.
 - **Açık adım:** `sudo systemctl restart ollama` kullanıcı parolası istediği için servis yeniden başlatılamadı. Önce GPU offload doğrulanmalı; sonra tam iki koşullu benchmark başlatılmalı.
+
+### 2026-12-09 — Ollama GPU kapısının tekrar doğrulanması
+
+- **İş/karar:** Kullanıcı TODO'yu tamamlamamı istedi. Önceki benchmark süreçlerinin durduğunu doğruladım, `ollama stop` ile Qwen runner'ını kapatıp kısa `ollama run qwen2.5-coder:7b 'Yalnızca OK yaz.'` isteği yaptım.
+- **Sonuç:** Kısa istek `OK` üretti, ancak bu GPU başarısını kanıtlamıyor: `ollama ps` yaklaşık `%60 CPU / %40 GPU`, `nvidia-smi` model belleği 15 MiB gösterdi. Journal'da `ggml_cuda_init: failed to initialize CUDA: unknown error` ve `failure during GPU discovery` var. Benchmark'ı GPU geçiş kapısı sağlanmadığından başlatmadım.
+- **Ek teşhis:** Kernel günlüğünde eski Ollama runner PID `1118775` için NVIDIA `Xid 31` MMU fault bulundu. `ollama.service` sistem servisi `User=ollama` ile çalışıyor; servisi yeniden başlatmak için yönetici yetkisi gerekli.
+- **Yetki/engel:** `sudo -n systemctl restart ollama` sudo parolası istedi. Etkileşimli `systemctl restart ollama` polkit kimlik doğrulamasında bekleyince iptal ettim. Servis restart'ı kullanıcı terminalinden yapılmalı; parola istemedim ve güvenli olmayan yöntemle aşmaya çalışmadım.
+- **Güncellenen kayıt:** `RAG_BENCHMARK_TODO.md` mevcut GPU teşhisini ve kullanıcı terminalindeki adımı içeriyor. Tam benchmark, GPU-only offload doğrulanınca devam edecek.
+- **Doğrulama:** Benchmark süreci yok; çalışma ağacı ve servis durumu kontrol edildi. Otomatik test çalıştırılmadı.
