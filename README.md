@@ -134,7 +134,7 @@ Tüm komutlar proje kökünden `.venv\Scripts\python -m vulnscan <komut>` şekli
 | `doctor` | Ollama, modeller, veri seti ve indeks durumunu kontrol eder |
 | `download` | CWE, OWASP, CISA KEV ve NVD verisini `data/raw/` altına indirir (NVD anahtarsız ~10 dk; `NVD_API_KEY` ile hızlanır) |
 | `build` | Ham veri + elle yazılmış örnekleri `data/processed/` ve `data/finetune/` altına dönüştürür |
-| `ingest` | Her şeyi embedding'e çevirip ChromaDB'ye yazar (~3-4 dk) |
+| `ingest` | Kaynakları embedding'e çevirip ChromaDB'ye yazar; Ollama NaN yanıtı gelirse sorunlu kaydı bulup güvenli fallback dener, işlem başarısız olursa embedding aşamasında eski koleksiyonu korur |
 | `search "<sorgu>" -c knowledge\|code_examples\|cves` | RAG aramasını tek başına test eder |
 | `context <dosya> [--prompt]` | Bir dosya için ipuçlarını ve RAG'ın getirdiği örnek ve bilgi parçalarını LLM'i çağırmadan gösterir. `--prompt` ile LLM'e giden prompt'un tamamını `reports/prompt_<ad>.md` dosyasına yazar |
 | `scan <dosya-veya-klasör> [--lang tr] [--no-rag] [--no-hints] [--model ...]` | Tarama yapar; `reports/` altına `.md`, `.json` ve `.sarif` yazar |

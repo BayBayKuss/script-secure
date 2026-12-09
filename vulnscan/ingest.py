@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 
 from rich.console import Console
@@ -60,6 +61,69 @@ def cve_doc(rec: dict):
                   published=rec.get("published"), title=rec["id"], source=rec.get("source")))
 
 
+def _validate_vectors(vectors: list[list[float]], expected: int) -> None:
+    if len(vectors) != expected:
+        raise OllamaError(f"embedding response returned {len(vectors)} vectors for {expected} documents")
+    dimension = None
+    for index, vector in enumerate(vectors):
+        if not vector:
+            raise OllamaError(f"embedding response returned an empty vector at batch offset {index}")
+        if dimension is None:
+            dimension = len(vector)
+        elif len(vector) != dimension:
+            raise OllamaError(f"embedding response changed vector dimensions at batch offset {index}")
+        if any(not math.isfinite(value) for value in vector):
+            raise OllamaError(f"embedding response contains a non-finite vector at batch offset {index}")
+
+
+def _embed_docs(client: OllamaClient, model: str, docs: list[tuple], batch: int,
+                collection: str) -> tuple[list[list[float]], list[str]]:
+    """Embed document tuples, isolating Ollama NaN batches and recovering a single record.
+
+    Ollama/BGE-M3 can return HTTP 500 with `unsupported value: NaN` for a batch
+    containing one problematic input. Split only that specific failure until
+    the record is identified; retry the record with explicit title/content
+    labels. Any other failure aborts before the existing collection is touched.
+    """
+    vectors: list[list[float]] = []
+    fallback_ids: list[str] = []
+
+    def embed_part(part: list[tuple]) -> list[list[float]]:
+        inputs = [document_text(model, doc[1][:4000]) for doc in part]
+        try:
+            result = client.embed(model, inputs, batch_size=max(1, len(inputs)))
+            _validate_vectors(result, len(part))
+            return result
+        except OllamaError as exc:
+            message = str(exc).lower()
+            recoverable = "unsupported value: nan" in message or "non-finite vector" in message
+            if not recoverable:
+                raise
+            if len(part) > 1:
+                midpoint = len(part) // 2
+                return embed_part(part[:midpoint]) + embed_part(part[midpoint:])
+
+            doc = part[0]
+            metadata = doc[3]
+            title = str(metadata.get("title") or doc[0])
+            body = str(doc[2] or doc[1])[:4000]
+            alternate = document_text(model, f"Title: {title}\nContent: {body}")
+            try:
+                recovered = client.embed(model, [alternate], batch_size=1)
+                _validate_vectors(recovered, 1)
+            except OllamaError as retry_exc:
+                raise OllamaError(
+                    f"embedding failed for {collection} record {doc[0]} with the original and "
+                    f"title/content fallback: {retry_exc}"
+                ) from retry_exc
+            fallback_ids.append(doc[0])
+            return recovered
+
+    for start in range(0, len(docs), batch):
+        vectors.extend(embed_part(docs[start:start + batch]))
+    return vectors, fallback_ids
+
+
 SPEC = {
     "knowledge": ("knowledge.jsonl", knowledge_doc),
     "code_examples": ("code_examples.jsonl", example_doc),
@@ -77,6 +141,7 @@ def ingest(cfg: dict, only: list[str] | None = None, console: Console | None = N
     processed = resolve(cfg["data"]["processed_dir"])
     manifest = store.manifest()
     counts = manifest.get("counts", {}) if manifest.get("embed_model") == model else {}
+    fallback_manifest = manifest.get("embedding_fallbacks", {}) if manifest.get("embed_model") == model else {}
 
     columns = (TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(), TimeElapsedColumn())
     with Progress(*columns, console=console) as progress:
@@ -92,15 +157,26 @@ def ingest(cfg: dict, only: list[str] | None = None, console: Console | None = N
             if not docs:
                 console.print(f"[yellow]{filename} missing or empty - run `build` first[/]")
                 continue
-            store.recreate(name)
             task = progress.add_task(f"embedding {name}", total=len(docs))
+            vectors = []
+            fallback_ids = []
             for i in range(0, len(docs), batch):
                 part = docs[i:i + batch]
-                vectors = client.embed(model, [document_text(model, d[1][:4000]) for d in part], batch_size=batch)
-                store.add(name, [d[0] for d in part], vectors, [d[2] for d in part], [d[3] for d in part])
+                part_vectors, recovered = _embed_docs(client, model, part, batch, name)
+                vectors.extend(part_vectors)
+                fallback_ids.extend(recovered)
                 progress.advance(task, len(part))
+            # Do not destroy the previous collection until every input has a
+            # validated vector. A model/API error therefore leaves the index intact.
+            store.recreate(name)
+            store.add(name, [d[0] for d in docs], vectors, [d[2] for d in docs], [d[3] for d in docs])
             counts[name] = len(docs)
+            if fallback_ids:
+                fallback_manifest[name] = fallback_ids
+            else:
+                fallback_manifest.pop(name, None)
     store.write_manifest({"embed_model": model, "counts": counts,
+                          "embedding_fallbacks": fallback_manifest,
                           "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     console.print(f"[green]index ready[/] ({model}): {counts}")
     return counts

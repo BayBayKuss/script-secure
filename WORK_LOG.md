@@ -360,3 +360,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Plan ve rapor, paketin kullanım sırasını ve sınırlılığını kaydetti. Sonraki kapı: iki kişi bağımsız değerlendirsin, uyuşmazlığı uzlaştırsın, sonra cevap anahtarını açıp retrieval/model hatası nedenini sınıflandırsın.
 - `scripts/merge_sqli_flow_reviews.py` eklendi: iki JSONL'i referanslar ve retrieved context kayıtları üzerinden eşleştirir; kategori Cohen kappa, ordinal relevance weighted kappa, exact agreement ve taxonomy Jaccard raporlar; ayrı answer key'i açmaz ve kararları otomatik uzlaştırmaz ve her retrieved örnek için iki puanın da bulunmasını doğrular. Reviewer formlarında her context örneği için puan alanları önceden eklendi, README çalıştırma komutunu içeriyor.
 - İki form hâlâ boş; yalnız yapısal olarak hazırlandılar. Gerçek insan anotasyonu ve agreement metriği oluşmadı. Test paketi çalıştırılmadı.
+
+## 2026-12-09 — BGE-M3 NaN embedding teşhisi ve güvenli ingest
+
+- Önceki HTTP 500 `unsupported value: NaN` hatası aynı 5.642 satırlı knowledge verisinde yeniden üretildi. Batch bisection ile tek kaynak kayıt bulundu: `owasp-zero_trust_architecture_cheat_sheet-41`. Başlık/metin ayrı embedding alıyor, default birleşik kısa düzen hata veriyor; `Title: ...\nContent: ...` biçimi başarılı oldu.
+- `vulnscan/ingest.py`: non-finite/NaN batch'i bisection ile ayırır; yalnız sorunlu tek dokümanda başlık/içerik etiketli fallback dener; başarırsa ID'yi manifestte saklar, tekrar başarısızsa collection+ID içeren açıklayıcı hata verir. Embedding vektörlerinde adet, boyut tutarlılığı ve finite değerler kontrol edilir.
+- Mevcut collection, bütün vektörler hazırlanıp doğrulanana kadar `recreate` edilmez; Ollama embedding aşamasındaki başarısızlık eski collection'ı korur.
+- İzole `reports/embedding_recovery_test.toml` ve Chroma index'iyle 5.642/5.642 knowledge belgesi ingest edildi. Manifest tek fallback ID'sini kaydetti; Chroma'daki vektör 1.024 boyut ve finite; RAG knowledge search ilgili kayıtı ilk sırada getirdi. Ana `vectordb/` değiştirilmedi.
+- `HOW_TO_RAG_UBUNTU_WSL.md`, hata giderme davranışına göre düzeltildi. Plan ve rapora doğrulanmış sınırlı operational reliability sonucu eklendi. F1/precision/recall benchmarkı yapılmadı, test suite çalıştırılmadı.
