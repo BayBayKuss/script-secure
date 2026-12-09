@@ -427,3 +427,42 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Generated separate reviewer JSONLs and HTMLs under ignored `reports/owasp_sqli_review_400/`; expected labels/model findings are separate in answer key. Reviewer code strips comments, BenchmarkTest names, and SQLi route tags; reviewer order differs.
 - Verified each form has five unique references, ten retrieved examples, blank review fields, different order, and no BenchmarkTest identifier in blinded source. All five traces selected the same safe/vulnerable JDBC contrast pair.
 - Existing packet JSONLs are protected from overwrite unless `--force-overwrite` is explicit. This packet concerns the same GPL-2.0 OWASP development sample, not an independent holdout; human annotations are still pending. Raw snippets and answer key were not committed.
+
+### 2026-12-09 08:35 — RAG iyileştirme yol haritasının eylem sırasına çevrilmesi
+
+- **İş/karar:** Kullanıcının RAG'i iyileştirmek için kapsamlı plan isteği üzerine mevcut uzun planın başına, eldeki deney sonuçlarına ve açık insan-review paketlerine göre sıralı ana yol haritası eklendi. Plan; hata teşhisi, bağımsız source-group çeşitliliğiyle veri büyütme, etiketli retrieval değerlendirmesi, tek değişkenli ablation, izole index kabulü ve kilitli holdout adımlarını ayrı karar kapılarıyla tanımlıyor.
+- **Önemli metodoloji kararı:** 30 dev / 50 kontrollü holdout ile OWASP ve Juliet sonuçları küçük veya aynı aileye bağımlı; daha çok dosya tek başına çözüm değil. İlk ekleme hedefi kaynak grubu ve mekanizma çeşitliliği olacak. Ana retrieval/default ayarını insan etiketleri ve dev uçtan uca ölçümü olmadan değiştirmiyoruz.
+- **Teslim yorumu:** Hocanın paylaşılan teslim mesajında GitHub linki, `rag.zip`, anlatımlı Markdown ve README bilgileri var; ayrı sunum/rapor talebi görünmüyor. `RAG_IMPROVEMENT_REPORT.md` ekip içi ölçüm ve kanıt kaydı olarak tutuluyor.
+- **Dosyalar:** `RAG_IMPROVEMENT_PLAN.md`, `WORK_LOG.md`, `rag.zip`.
+- **Doğrulama:** ZIP, Git tarafından takip edilen dosyalardan yeniden üretilecek; ham benchmarklar, yerel reviewer kodu, `reports/`, vektör indexi ve sanal ortam hariç tutulacak. ZIP açılabilirliği ve dışlama kuralları ayrıca kontrol edilecek.
+- **Açık konular:** İki reviewer'ın SQLi flow formları ve 360 retrieval-candidate sheet'i hâlâ boş. Bu yüzden RAG relevance veya safe-FP iyileşmesi için yeni bir sonuç iddia edilmiyor.
+- **Sonraki adım:** İnsan review etiketlerini tamamla; uzlaştırılmış hata taksonomisine göre en fazla iki retrieval adayı seçip yalnız dev'de ölç.
+
+### 2026-12-09 08:43 — Chunk embedding'lerini toplu prefetch etme
+
+- **İş/karar:** 400 OWASP BenchmarkJava geliştirme manifestinde tam query-string tekrar oranını ölçtüm; 363 code-example embedding girdisinin 72'si tekrar (%19,8), code + knowledge genelinde 539 embedding girdisinden 467'si benzersizdi. Sınırlı exact-query cache tek başına retrieval süresini yalnızca 59,06 sn'den 58,59 sn'ye düşürdüğü için yeterli görülmedi.
+- **Uygulama:** `Retriever` artık ortak query builder üzerinden code/knowledge sorgularını 64 chunk'lık gruplarda Ollama'nın mevcut batch embedding API'siyle önceden üretip 512 girdilik sınırlı exact-query cache'ten servis edebiliyor. `embedding_cache_size=0` eski per-chunk yolunu kapatır; varsayılan 512. Scanner bu prefetch süresini retrieval toplamına ekliyor. Scan/evaluate, OWASP ve Juliet raporları prefetch zamanı ile cache hit/miss/eviction sayılarını kaydediyor.
+- **Karşılaştırma:** Aynı 400 chunk, yerel BGE-M3 ve mevcut GPU koşulunda iki tekrar yapıldı; ikinci tekrarın koşul sırası ters çevrildi. Cache kapalı süreler 59,25 ve 59,74 sn (ortalama 59,50); prefetch süreleri 24,08 ve 24,25 sn (ortalama 24,17; retrieval-only %59,4 daha kısa). İki turda seçilen example ID'leri, knowledge seçimleri, ranking listeleri ve tam trace eşleşti. Bu uçtan uca LLM tarama süresi/tespit kalitesi kazanımı değildir.
+- **Dosyalar:** `vulnscan/retriever.py`, `vulnscan/scanner.py`, `vulnscan/config.py`, `config.toml`, `vulnscan/evaluate.py`, `scripts/benchmark_owasp_java.py`, `scripts/benchmark_juliet_java.py`, `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md`, `WORK_LOG.md`, `rag.zip`.
+- **Doğrulama:** Değişen Python modülleri `py_compile` ile derlendi; `git diff --check` temiz. 400-case retrieval-only iki koşu eşleşti. Test suite çalıştırılmadı.
+- **Açık konular:** Tam model taramasındaki toplam süre etkisi henüz benchmarklanmadı; detection metric'i değişmedi. Reviewer etiketleri hâlâ bekliyor.
+- **Sonraki adım:** GPU'da tam tarama sırasında prefetch ve toplam süre alanlarını raporla; kalite değişikliği için insan etiketli retrieval değerlendirmesini tamamla.
+
+### 2026-12-09 08:45 — Scanner seviyesinde embedding prefetch kontrolü
+
+- **İş/karar:** Yeni prefetch yolu gerçek `Scanner` üzerinden aynı 8 OWASP dosyalı örneklemle cache kapalı/açık çalıştırıldı; raporlara prefetch ve cache istatistikleri yazıldığı doğrulandı.
+- **Sonuç:** İlk cache-kapalı koşu 38,9 sn ve TP/FP/FN 4/2/0; aynı config ile tekrarı 31,5 sn ve 3/2/1; prefetch koşusu 31,3 sn ve 3/2/1 verdi. Tek değişen CWE-22 vulnerable dosyanın model bulgusuydu. Dolayısıyla sabit temperature=0, seed=42 ayarında bile bu küçük tam-tarama pilotu aynı sonucu tekrarlamadı; cache/prefetch kaynaklı kalite farkı denemez ve bu örneklem kalite/gerçek tarama hızı kazanımı göstermez. Rapor bu sınırı açıkça belirtiyor.
+- **Doğrulama:** Cache kapalı aynı-config tekrarı prefetch çıktısıyla aynıydı; 400 chunk retrieval-only iki sırada da tam seçim/ranking/trace eşitliği verdi. Python modülleri `py_compile`, diff `git diff --check` ile doğrulandı. Unit/test suite çalıştırılmadı.
+- **Dosyalar:** `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md`, `WORK_LOG.md`, `rag.zip`.
+- **Açık konular:** 8 dosyalı pilot küçük ve model kararı tekrarlanabilir değil; full-scan performansı iddiası yok. Retrieval relevance puanları ve iki-reviewer SQLi incelemesi hâlâ boş.
+- **Sonraki adım:** İnsan review etiketlerini tamamlayıp retrieval kalite adaylarını dev'de seç; hız sonucunu retrieval-only olarak sınırla, kalite iddiasını bağımsız ve daha geniş kaynak grubu testine bırak.
+
+### 2026-12-09 08:48 — Çok dilli dev kümesinde prefetch eşitliği
+
+- **İş/karar:** Prefetch'i mevcut 30 kontrollü dev dosyasında, holdout'a dokunmadan ve yedi tarama dilinin (C#, Go, Java, JavaScript, PHP, Python, Ruby) hepsinde retrieval-only karşılaştırdım.
+- **Sonuç:** 30 chunk'ta cache kapalı 6,337 sn; prefetch 2,668 sn (%57,9 kısa). Cache kapalı embedding 80 vektör aldı; prefetch 75 benzersiz vektör hesapladı ve 85 girişte cache/batch tekrarını kullandı. Seçilen örnekler, knowledge kayıtları, rankingler ve tam trace'ler birebir eşit.
+- **Sınırlama:** Bu kontrollü küçük dev fixture'ında retrieval eşitliği/hızı kanıtıdır; tespit kalitesi, başka repository genellemesi veya tüm tarama süresinde aynı yüzde kazanım anlamına gelmez. OWASP 400 retrieval-only iki tekrar sonucu da raporda kayıtlı.
+- **Dosyalar:** `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md`, `WORK_LOG.md`, `rag.zip`.
+- **Doğrulama:** Arşiv 137 tracked dosyayı içeriyor, `ZipFile.testzip()` hatasız ve reports/vectordb/external data/venv yolu içermiyor. Python derleme ve diff kontrolleri temiz.
+- **Açık konular:** İnsan relevance ve SQLi flow etiketleri yok; kalite iyileştirme kapısı hâlâ açık.
+- **Sonraki adım:** Etiketlerden sonra retrieval ranking/örnekleme adaylarını dev'de seç; prefetch değişikliğini yalnız hız optimizasyonu olarak tut.

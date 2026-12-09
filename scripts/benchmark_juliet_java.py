@@ -437,6 +437,8 @@ def main() -> int:
             "split_role": "template-group split within one synthetic Juliet suite; not repository-independent",
             "files": len(cases), "source_groups": inventory["groups_in_selected_split"],
             "seconds": scan.seconds, "retrieval_seconds": scan.retrieval_seconds,
+            "retrieval_prefetch_seconds": scan.retrieval_prefetch_seconds,
+            "retrieval_embedding_cache": scan.retrieval_embedding_cache,
             "llm_seconds": scan.llm_seconds,
             "prompt_tokens": sum(chunk.get("prompt_tokens", 0) for chunk in scan.chunk_stats),
             "context_chars": sum(chunk.get("context_chars", 0) for chunk in scan.chunk_stats),

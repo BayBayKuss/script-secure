@@ -38,6 +38,7 @@ DEFAULTS: dict = {
         "top_k_examples": 4,
         "top_k_knowledge": 4,
         "top_k_cves": 3,
+        "embedding_cache_size": 512,
         "max_context_chars": 14000,
         "grounding_instructions": "",
         "require_source_for_finding": False,

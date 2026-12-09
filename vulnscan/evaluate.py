@@ -206,6 +206,8 @@ def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use
         **benchmark_provenance(cfg, labels, split),
         "seconds": result.seconds, "llm_seconds": result.llm_seconds,
         "retrieval_seconds": result.retrieval_seconds,
+        "retrieval_prefetch_seconds": result.retrieval_prefetch_seconds,
+        "retrieval_embedding_cache": result.retrieval_embedding_cache,
         "retrieval_trace": str(trace_path) if trace_path else None,
         "prompt_tokens": sum(c.get("prompt_tokens", 0) for c in result.chunk_stats),
         "context_chars": sum(c.get("context_chars", 0) for c in result.chunk_stats),

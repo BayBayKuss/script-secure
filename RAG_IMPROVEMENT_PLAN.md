@@ -2,6 +2,61 @@
 
 Bu belge, VulnScan'in RAG'li kod güvenliği taramasını sistematik biçimde iyileştirmek için uygulanabilir iş sırası, ölçüm yöntemi ve karar eşiklerini tanımlar. Amaç yalnızca daha fazla doküman eklemek değil; doğru kod örneklerini doğru chunk'a getirip modele az, alakalı ve dengeli bağlam vermektir.
 
+## Uygulanabilir ana yol haritası (2026-12-09)
+
+Bu bölüm, uzun teknik planın ekipçe izlenecek kısa karar akışıdır. Bugünkü amaç RAG'in gerçekten fayda sağladığı durumları bulup sistemi kanıtla iyileştirmektir. Eldeki sonuçlar küçük ve kaynak çeşitliliği sınırlı olduğundan şu an “RAG genel olarak daha iyi” sonucu çıkarılamaz. Öğretim elemanının paylaşılan teslim mesajında istenenler GitHub bağlantısı, `rag.zip`, çalıştırma/uygulama anlatımlı Markdown ve README teslim bilgileridir; sunum veya ayrı rapor talebi bu mesajda yer almıyor. Bu plandaki ölçüm raporu ekip içi teknik kayıt ve yeniden üretilebilirlik içindir.
+
+### Aşama 1 — Mevcut kanıtı sabitle ve hatayı anla
+
+1. Ana RAG ve no-RAG ayarlarını, model/embedding sürümünü, index manifestini ve benchmark manifest hash'lerini sabit kaydet. Her karşılaştırma aynı dosya listesi ve GPU koşulunda eşleşmiş olsun.
+2. İlk olarak RAG'in kararını değiştirdiği vakaları incele: 400-vaka OWASP Java ölçümündeki beş yeni safe CWE-89 alarmı, önceki paired ölçümde değişen vakalar ve hazırlanmış kör SQLi formları. İki kişi önce cevabı görmeden source → transform/guard → sink akışını ve getirilen örneğin mekanizma uygunluğunu işaretlesin; sonra cevap anahtarıyla uzlaştırılsın.
+3. Retrieval judgement için 50 query / 360 pooled candidate paketi var, ancak sıfır insan etiketi mevcut. Önce iki kişinin en çok hata ile ilişkili SQLi vakalarını etiketlemesi, ardından 360 adayı tamamlaması gerekir. Puanlama öncesi cevaba/model kararına bakılmamalı.
+4. Her değişen kararı şu nedenlerden biriyle sınıflandır: retrieval yanlış/eksik; retrieved örnek alakalı ama model akışı yanlış yorumladı; safe guard bağlamda yok; chunk gerekli çağıran/validator'ı içermiyor; satır konumu yanlış; gerçek belirsiz vaka. Bu ayrım yapılmadan yeni embedding modeli, prompt veya korpus kaydı ekleme.
+
+**Çıkış kapısı:** Etiketli akış incelemesi ve retrieval relevansı, en azından SQLi false-positive'lerinin nedenini gösterecek kadar tamamlanmış olmalı. Aksi hâlde sıradaki iş daha çok ayar denemek değil, eksik etiketleri tamamlamaktır.
+
+### Aşama 2 — Test kümesini büyüt, ama bağımsız çeşitlilikle
+
+Mevcut 30 kontrollü dev dosyası ve 50 kontrollü holdout dosyası hata ayıklamak için işe yarar; gerçek kaynak çeşitliliğini temsil etmez. OWASP'ın 400 dosyası aynı Java benchmark ailesinden, Juliet'in 52 vaka/13 template gruplu holdout'u ise tek sentetik aileden gelir. Dosya sayısını artırmak tek başına örneklem sorununu çözmez.
+
+1. Yeni vakaları `case_id`, dil, framework, CWE, safe/vulnerable, source, transform/guard, sink, doğru satır aralığı, provenance, lisans, upstream revision ve `group_id` ile kaydet. Aynı repo, CVE, benchmark template'i ve türev kopyalar aynı group içinde kalmalı.
+2. Önce hata etiketlerinin gösterdiği boşlukları doldur. İlk kapsamı mevcut beş CWE ile sınırla; her hücreyi (dil × CWE × kaynak/guard/sink mekanizması × safe/vulnerable) say. Zayıf etiketli, birbirine çok benzeyen veya lisansı belirsiz örnekleri sayıyı doldurmak için ekleme.
+3. İlk büyütme hedefi her desteklenen dilde eşit sayıda dosya değil; en az 3 bağımsız source-group içeren, her seçilen dil/CWE hücresinde güvenli ve açık akışlar bulunan bir dev havuzudur. İlk hedef 100 açık + 100 güvenli vaka olarak tutulabilir, ancak bunların birkaç kaynaktan gelen tekrarlarıysa hedef karşılanmış sayılmaz. Önce Java CWE-89'da OWASP/Juliet dışı kaynak veya yeni template grubu; sonra en iyi temsil edilen ikinci dil/CWE hücresine geç.
+4. OWASP GPL içeriğini MIT teslim arşivine kopyalama. Harici adapter ile tara; benchmark'tan yalnızca kendi kodumuz, adapter, manifest/hash ve lisans/provenance açıklamasını teslim et. Yeni her kaynağın lisansı ve kullanım hakkı incelensin.
+5. `group_id` bazında dev/validation/holdout ayır. Holdout kaynak grupları deney yapanlardan kapalı kalsın. Aynı upstream proje/template'in safe ve vulnerable varyantlarını farklı split'lere koyma.
+
+**Çıkış kapısı:** Bir sonraki tuning döngüsünden önce yeni dev grubunun kaynağı/etiketi doğrulanmış, split sızıntısı kontrol edilmiş ve en azından ana hata hücrelerinde yeterli safe/vulnerable örnek bulunmuş olmalı. Gerçek kaynak bulunamazsa kontrollü sentetik örnekler yalnız keşif/test olarak adlandırılmalı; genelleme iddiası yapılmamalı.
+
+### Aşama 3 — Retrieval kalitesini dar deneylerle düzelt
+
+1. İnsan etiketli query/candidate havuzunda mevcut RRF'yi BM25 ve dense sonuçlarıyla karşılaştır. Öncelik mekanizma relevance Recall@k, nDCG, safe counterexample coverage ve yanlış CWE/language eşleşmeleridir; metadata proxy tek başına seçim ölçütü değildir.
+2. Etiketler hata nedenini gösterirse bir seferde tek değişken dene: örnek metni/chunk kapsamı, dil/CWE filtresi, pair seçimi, top-k, BM25-dense ağırlığı veya knowledge bağlamı. En fazla iki güçlü aday tam dev taramasına geçsin.
+3. Retrieval-only kazanımı uçtan uca tarama kazanımı gibi sunma. Her adayda aynı vakalarda no-RAG ve mevcut RAG ile paired karşılaştırma yap: TP/FP/FN, precision/recall/F1, safe-file FP, CWE/dil kırılımı, satır localization, prompt token/context ve süre.
+4. Retrieval değişikliği yalnız alakalı belgeyi ilk sıralara getirmekle kabul edilmez. Modelin safe akışı daha az yanlış alarm vermesi veya aynı yanlış alarm seviyesinde daha fazla açığı doğru satırda yakalaması gerekir.
+5. **Ölçüldü ve uygulandı:** 400 OWASP-vaka retrieval akışında 539 embedding girdisinin 72'si tam tekrar (%13,4); yalnız exact embedding cache'i süreyi 59,06 sn'den 58,59 sn'ye indirdi ve tek başına anlamlı değildi. Bu nedenle chunk başına Ollama isteği yerine 64 chunk'taki sorguları topluca embed eden prefetch eklendi. Cache kapalı iki koşu ortalama 59,50 sn, prefetch iki koşu ortalama 24,17 sn sürdü (−%59,4); ters deney sırasındaki süreler de aynı aralıkta kaldı. Çok dilli 30-dev-file/30-chunk kontrolü yedi dilin tamamında 6,34 sn'den 2,67 sn'ye indi; seçimler ve izler eşleşti. Gerçek Scanner'da 8 dosyalı pilot alanları doldurdu, ancak aynı cache-kapalı config'in tekrarı bir CWE-22 kararında değişti; temperature=0/seed=42 tek başına model çıktısının tam deterministik olduğunu garanti etmedi. Bu pilot full-scan hız/kalite kazancı kanıtı değildir. Desteklenen hız sonucu retrieval-only ölçümleridir.
+
+**Ön kabul eşiği:** Dev'de safe-file FP azalırken vulnerable TP düşmemeli/FN artmamalı; aksi yönde takas varsa deneyden önce ekipçe belirlenen maliyet eşiği kullanılmalı. F1 tek başına karar vermek için yeterli değil. Prompt/token ve süre de kaydedilmeli.
+
+### Aşama 4 — Korpus/indeks değişikliklerini denetle
+
+Her yeni kod örneği veya bilgi belgesi için kaynak/lisans, mechanism labels, pair/group, safe/vulnerable gerekçesi ve insan inceleme durumu zorunlu olsun. Exact/normalized duplicate ve source-group sızıntısı denetimi yap. İndeksi izole dizinde yeniden kur; aktif index'i ancak aday dev'de kabul ölçütlerini karşıladıktan sonra değiştir. Korpus büyüklüğünü başarı metriği sayma.
+
+### Aşama 5 — Adayı dondur ve bağımsız son doğrulama yap
+
+Dev'de seçilen tek profilin model, prompt, corpus, retrieval ve config hash'lerini dondur. Daha önce tuning'de kullanılmamış repository/template gruplarından kilitli bir holdout oluştur; aynı grup split denetimini ve ground-truth review'ünü yap. No-RAG ve aday RAG'i bir kez eşleşmiş koşullarda çalıştır. Sonuca baktıktan sonra ayar değişirse bu holdout artık bağımsız final kanıtı değildir; yeni holdout gerekir.
+
+### Aşama 6 — Teslimle eşleştir
+
+Uygulama, indeksleme adımları, örnek çalıştırma ve sınırlamalar Markdown tutorial'da; ekip/grup/lisans bilgileri README'de bulunsun. Benchmark kaynak kodu/ham verileri ve yerel raporlar zip'e girmesin. Kaynak veya doküman değişikliği sonrası `rag.zip` yeniden üretilip içeriği/zip bütünlüğü kontrol edilsin. Hocanın mevcut mesajı ayrı sunum/araştırma raporu istemiyor; repodaki iyileştirme raporu bu teslim gereksiniminin yerine geçmesi için değil, ekip içi teknik kanıtı saklamak için tutuluyor.
+
+### Şu an yapılacak ilk işler
+
+1. `reports/owasp_sqli_review_400/` içindeki beş vakayı ve `reports/retrieval_judgements_dev_sheet.jsonl` içindeki retrieval adaylarını iki bağımsız kişi etiketlesin; henüz boş olan insan değerlendirmesini tamamlayın.
+2. Anlaşmazlıkları answer key'i açtıktan sonra uzlaştırıp en sık hata mekanizmasını çıkarın.
+3. Yeni kaynakları toplarken önce Java CWE-89 mekanizma çeşitliliği ve bağımsız `group_id` boşluğunu kapatın; toplam dosya sayısını değil group/cell kapsamını raporlayın.
+4. Etiketlerin önerdiği en fazla iki retrieval adayını dev'de ölçün; varsayılanı değiştirmeyin.
+5. Uygun aday bulunursa dondurup yeni kaynak grubunda holdout değerlendirmesine geçin. Aday bulunamazsa mevcut RAG davranışını koruyup sınırlamayı dokümante edin.
+
 ## Uygulama durumu
 
 Bu plan uygulanıyor; tamamlanmış sayılmamalıdır. İlk uygulama turunda benchmark manifesti ve split denetleyicisi eklendi, bir exact-copy dev/holdout sızıntısı bulunup dev örneği değiştirildi, benchmark raporlarına config/corpus/manifest hash'leri eklendi ve per-chunk retrieval trace özelliği geliştirildi. OWASP BenchmarkJava yerelde `data/external/` altında, GPL-2.0 kaynak kodu yeniden dağıtılmadan kullanılmak üzere checkout edildi; dört CWE'den dengeli geliştirme örnekleri için dosya-seviyesi adapter eklendi. İlk 40-vaka pilotunda no-RAG F1 0,593, eski RAG politikası F1 0,560 verdi. Trace alakasız knowledge'ın ipucusuz chunk'lara eklendiğini gösterince `knowledge_without_hints=false` varsayılanı kondu; aynı 40 dosyada güncel paired koşular eşit TP/FP/FN verdi. Daha sonra 200-vakalık eşleşmiş OWASP geliştirme ölçümü tamamlandı: no-RAG F1 0,622; paired RAG F1 0,636, fakat +5 safe-file FP ve +63.961 prompt tokenı. SQLi'de safe-only ve examples-only profilleri 25/25 safe-file FP verdi; knowledge-only iki TP ve iki safe FP'yi azalttı, F1'i de düşürdü. Bu sonuç RAG'in dar bir SQLi recall kazanımı verebildiğini ancak genel iyileşme kanıtlamadığını gösterir. Tüm OWASP sonuçları tek Java dataset'ine ait dosya-seviyesi geliştirme ölçümüdür, bağımsız holdout değildir.

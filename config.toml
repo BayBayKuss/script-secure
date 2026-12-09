@@ -26,6 +26,7 @@ knowledge_semantic_fallback = false      # do not fill unused slots with ungroun
 grounding_instructions = ""             # optional extra evidence-grounding instructions for prompt ablations
 require_source_for_finding = false       # require a non-empty named input source in each finding (tested; not default)
 top_k_cves = 3                         # similar real-world CVEs attached to each finding
+embedding_cache_size = 512              # bounded exact-query embedding cache; set 0 to disable
 max_context_chars = 9000               # dev tuning: lower prompt size while preserving recall
 
 [scan]

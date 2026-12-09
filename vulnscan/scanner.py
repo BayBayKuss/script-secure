@@ -50,6 +50,8 @@ class ScanResult:
     seconds: float = 0.0
     llm_seconds: float = 0.0
     retrieval_seconds: float = 0.0
+    retrieval_prefetch_seconds: float = 0.0
+    retrieval_embedding_cache: dict = field(default_factory=dict)
     output_tokens: int = 0
     truncated_chunks: int = 0
     errors: list[str] = field(default_factory=list)
@@ -154,22 +156,31 @@ class Scanner:
         with Progress(*columns, console=self.console, transient=False) as progress:
             if self.retriever:                     # phase 1: retrieval (embedding model)
                 task = progress.add_task("retrieving context", total=len(jobs))
-                for job in jobs:
-                    code = "\n".join(job.lines[job.start - 1:job.end])
-                    retrieval_started = time.perf_counter()
-                    job.context = self.retriever.for_chunk(job.language, code, job.start, job.hints,
-                                                           include_trace=retrieval_trace is not None)
-                    result.retrieval_seconds += time.perf_counter() - retrieval_started
-                    if retrieval_trace is not None:
-                        trace_records.append({
-                            "file": job.rel, "language": job.language, "start": job.start, "end": job.end,
-                            "hints": [{"line": h.line, "cwe": h.cwe, "rule": h.rule} for h in job.hints],
-                            "retrieval_seconds": round(time.perf_counter() - retrieval_started, 4),
-                            "selected_examples": job.context.summary()["examples"],
-                            "selected_knowledge": job.context.summary()["knowledge"],
-                            "trace": job.context.trace,
-                        })
-                    progress.advance(task)
+                retrieval_batch_size = 64
+                for batch_start in range(0, len(jobs), retrieval_batch_size):
+                    batch = jobs[batch_start:batch_start + retrieval_batch_size]
+                    codes = ["\n".join(job.lines[job.start - 1:job.end]) for job in batch]
+                    prefetch_started = time.perf_counter()
+                    self.retriever.prefetch_chunks([(code, job.start, job.hints)
+                                                   for job, code in zip(batch, codes)])
+                    prefetch_elapsed = time.perf_counter() - prefetch_started
+                    result.retrieval_prefetch_seconds += prefetch_elapsed
+                    result.retrieval_seconds += prefetch_elapsed
+                    for job, code in zip(batch, codes):
+                        retrieval_started = time.perf_counter()
+                        job.context = self.retriever.for_chunk(job.language, code, job.start, job.hints,
+                                                               include_trace=retrieval_trace is not None)
+                        result.retrieval_seconds += time.perf_counter() - retrieval_started
+                        if retrieval_trace is not None:
+                            trace_records.append({
+                                "file": job.rel, "language": job.language, "start": job.start, "end": job.end,
+                                "hints": [{"line": h.line, "cwe": h.cwe, "rule": h.rule} for h in job.hints],
+                                "retrieval_seconds": round(time.perf_counter() - retrieval_started, 4),
+                                "selected_examples": job.context.summary()["examples"],
+                                "selected_knowledge": job.context.summary()["knowledge"],
+                                "trace": job.context.trace,
+                            })
+                        progress.advance(task)
             task = progress.add_task(f"analyzing with {self.model}", total=len(jobs))
             raw: list[Finding] = []
             for job in jobs:                        # phase 2: LLM analysis
@@ -194,6 +205,9 @@ class Scanner:
             retrieval_trace.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n"
                                                      for item in trace_records), encoding="utf-8")
 
+        if self.retriever:
+            result.retrieval_embedding_cache = self.retriever.embedding_cache_summary()
+
         result.findings = dedupe(raw)
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")
@@ -207,4 +221,5 @@ class Scanner:
         result.seconds = round(time.time() - started, 1)
         result.llm_seconds = round(result.llm_seconds, 1)
         result.retrieval_seconds = round(result.retrieval_seconds, 1)
+        result.retrieval_prefetch_seconds = round(result.retrieval_prefetch_seconds, 1)
         return result

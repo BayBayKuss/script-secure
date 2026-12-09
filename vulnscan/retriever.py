@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from .config import resolve
@@ -108,6 +109,11 @@ class Retriever:
         self.example_dense_language_weight = float(cfg["rag"].get("example_dense_language_weight", 0.5))
         self.example_dense_global_weight = float(cfg["rag"].get("example_dense_global_weight", 0.5))
         self.example_bm25_weight = float(cfg["rag"].get("example_bm25_weight", 4.0))
+        self.embedding_cache_limit = max(0, int(cfg["rag"].get("embedding_cache_size", 512)))
+        self._embedding_cache: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
+        self.embedding_cache_hits = 0
+        self.embedding_cache_misses = 0
+        self.embedding_cache_evictions = 0
         if self.example_selection not in {"paired", "safe_only"}:
             raise ValueError("rag.example_selection must be 'paired' or 'safe_only'")
 
@@ -124,7 +130,86 @@ class Retriever:
             raise RuntimeError(f"index was built with {built_with} but config uses {self.model} - re-run ingest")
 
     def _embed(self, collection: str, texts: list[str]) -> list[list[float]]:
-        return self.client.embed(self.model, [query_text(self.model, collection, t) for t in texts])
+        prepared = [query_text(self.model, collection, t) for t in texts]
+        if not self.embedding_cache_limit:
+            self.embedding_cache_misses += len(prepared)
+            return self.client.embed(self.model, prepared)
+
+        keys = [(collection, text) for text in prepared]
+        missing: list[tuple[str, str]] = []
+        seen_missing: set[tuple[str, str]] = set()
+        for key in keys:
+            if key in self._embedding_cache:
+                self.embedding_cache_hits += 1
+                self._embedding_cache.move_to_end(key)
+            elif key not in seen_missing:
+                missing.append(key)
+                seen_missing.add(key)
+            else:
+                # Repeated inputs in one request batch also reuse the first vector.
+                self.embedding_cache_hits += 1
+
+        self.embedding_cache_misses += len(missing)
+        if missing:
+            vectors = self.client.embed(self.model, [text for _, text in missing])
+            if len(vectors) != len(missing):
+                raise RuntimeError(f"embedding count mismatch: expected {len(missing)}, got {len(vectors)}")
+            for key, vector in zip(missing, vectors):
+                self._embedding_cache[key] = vector
+                self._embedding_cache.move_to_end(key)
+                while len(self._embedding_cache) > self.embedding_cache_limit:
+                    self._embedding_cache.popitem(last=False)
+                    self.embedding_cache_evictions += 1
+        return [self._embedding_cache[key] for key in keys]
+
+    def embedding_cache_summary(self) -> dict:
+        return {"size": len(self._embedding_cache), "limit": self.embedding_cache_limit,
+                "hits": self.embedding_cache_hits, "misses": self.embedding_cache_misses,
+                "evictions": self.embedding_cache_evictions}
+
+    def _build_code_queries(self, code: str, start: int, hints: list[Hint]) -> tuple[list[str], list[dict]]:
+        if not hints or self.k_examples <= 0:
+            return [], []
+        lines = code.splitlines()
+        queries: list[str] = []
+        specs: list[dict] = []
+        used: list[int] = []
+        used_cwes: set[str] = set()
+        for hint in hints:
+            idx = hint.line - start
+            if (not 0 <= idx < len(lines) or any(abs(idx - u) < 6 for u in used)
+                    or hint.cwe in used_cwes):
+                continue
+            used.append(idx)
+            used_cwes.add(hint.cwe)
+            queries.append("\n".join(lines[max(0, idx - 6): idx + 7]))
+            specs.append({"kind": "hint_window", "cwe": hint.cwe, "line": hint.line})
+            if len(queries) >= 3:
+                break
+        queries.append(code[:3500])
+        specs.append({"kind": "full_chunk", "cwe": None, "line": None})
+        return queries, specs
+
+    def prefetch_chunks(self, chunks: list[tuple[str, int, list[Hint]]]) -> None:
+        """Embed one small scan batch at once to avoid one Ollama request per code chunk.
+
+        Each tuple is (code, absolute_start_line, static_hints). Query construction is shared
+        with for_chunk so this only changes request batching, not the query text or ranking.
+        """
+        if not self.embedding_cache_limit:
+            return
+        code_queries: list[str] = []
+        knowledge_queries: list[str] = []
+        for code, start, hints in chunks:
+            queries, _ = self._build_code_queries(code, start, hints)
+            code_queries.extend(queries)
+            candidates = list(dict.fromkeys(h.cwe for h in hints))[:3]
+            if self.k_knowledge > 0 and (candidates or self.knowledge_without_hints):
+                knowledge_queries.append(code[:3500])
+        if code_queries:
+            self._embed("code_examples", code_queries)
+        if knowledge_queries:
+            self._embed("knowledge", knowledge_queries)
 
     def _paired_example(self, cwe: str, language: str, kind: str, embedding: list[float]) -> dict | None:
         """Fetch the best indexed counterpart when fusion omitted one side of a safe/vuln pair."""
@@ -157,24 +242,7 @@ class Retriever:
 
         # 1) Code -> similar vulnerable examples. A small number of distinct hinted regions plus
         # the full chunk preserves CWE coverage while avoiding many repeated embedding/DB calls.
-        queries: list[str] = []
-        query_specs: list[dict] = []
-        used: list[int] = []
-        used_cwes: set[str] = set()
-        if hints and self.k_examples > 0:
-            for hint in hints:
-                idx = hint.line - start
-                if (not 0 <= idx < len(lines) or any(abs(idx - u) < 6 for u in used)
-                        or hint.cwe in used_cwes):
-                    continue
-                used.append(idx)
-                used_cwes.add(hint.cwe)
-                queries.append("\n".join(lines[max(0, idx - 6): idx + 7]))
-                query_specs.append({"kind": "hint_window", "cwe": hint.cwe, "line": hint.line})
-                if len(queries) >= 3:
-                    break
-            queries.append(code[:3500])
-            query_specs.append({"kind": "full_chunk", "cwe": None, "line": None})
+        queries, query_specs = self._build_code_queries(code, start, hints)
         embeddings = self._embed("code_examples", queries) if queries else []
         # Batch dense retrieval for all query windows (language-aware and cross-language); BM25
         # remains per-window because each query has its own lexical ranking.
