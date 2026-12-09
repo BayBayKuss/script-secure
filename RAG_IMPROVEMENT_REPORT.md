@@ -608,11 +608,18 @@ The local retrieval review UI now derives its browser storage namespace from a S
 
 ### Review-set clustering and uncertainty reporting (2026-12-09)
 
-A local audit of the prepared relevance sheet found 50 queries (25 vulnerable, 25 safe), 361 pooled candidate records, but only 11 distinct `case_group_id` clusters. Several safe/vulnerable queries intentionally share a controlled pair/group, so 50 must not be presented as 50 independent examples. The language/CWE quotas are balanced within available dev metadata but the seven language totals are uneven (Ruby has only two queries, both CWE-639); per-cell counts need to accompany scores.
+A local audit of the prepared relevance sheet found 50 queries (25 vulnerable, 25 safe), 360 pooled candidate records in the refreshed packet, but only 11 distinct `case_group_id` clusters. Several safe/vulnerable queries intentionally share a controlled pair/group, so 50 must not be presented as 50 independent examples. The language/CWE quotas are balanced within available dev metadata but the seven language totals are uneven (Ruby has only two queries, both CWE-639); per-cell counts need to accompany scores.
 
 The relevance scorer now reports unweighted and linear/quadratic weighted Cohen's kappa for the ordinal 0–3 mechanism ratings, plus binary kind-match kappa. Once every candidate label is adjudicated, it also computes paired method-difference intervals with a deterministic bootstrap resampling `case_group_id` clusters. It withholds these intervals for incomplete labels and identifies them as exploratory fixture-group uncertainty, not repository-level generalization. No labels or retrieval scores were created by this update.
 
 
 ### Faster human relevance review navigation (2026-12-09)
 
-The 361-candidate review interface now has a reviewer-specific “Next unrated” action and keyboard shortcuts: 0–3 for mechanism relevance, Y/N for expected-kind match, left/right arrows to navigate, and U to jump to the next incomplete candidate. The completion counter remains tied to both required reviewer fields; note entry and adjudication controls are unchanged. This reduces navigation overhead but does not change the rubric, blinding, candidate pool, or retrieval results. Browser interaction was not manually tested.
+The review interface for the refreshed 360-candidate packet now has a reviewer-specific “Next unrated” action and keyboard shortcuts: 0–3 for mechanism relevance, Y/N for expected-kind match, left/right arrows to navigate, and U to jump to the next incomplete candidate. The completion counter remains tied to both required reviewer fields; note entry and adjudication controls are unchanged. This reduces navigation overhead but does not change the rubric, blinding, candidate pool, or retrieval results. Browser interaction was not manually tested.
+
+
+### Refreshed provenance-aware reviewer packet (2026-12-09)
+
+The prior local reviewer packet was stale: it had 361 pooled candidates from an earlier index build. The current main code-example index has 767 records but no provenance metadata; a new isolated copy was built with pair/source-group/hash metadata. The current 50-query packet was regenerated from that isolated index. Its 360 pooled candidates have verified provenance fields (91 unique candidate pair IDs and 91 unique source-group IDs); all candidate IDs and dense/BM25/RRF ranks exactly matched a fresh packet generated from the active main index, so metadata enrichment itself did not alter retrieval results. Compared with the old packet, two query candidate pools changed; therefore the old packet was backed up locally before replacement.
+
+The refreshed sheet has query-code hashes and current candidate provenance; it still has 0 human ratings. It contains 50 queries across 11 case groups, eight queries with verified source-group provenance, and 36 unique normalized query-code snippets; repeated safe-file queries ask about different CWE flows. The current 360-candidate UI and sheet remain local under ignored `reports/`; no code or candidate snippets were committed.
