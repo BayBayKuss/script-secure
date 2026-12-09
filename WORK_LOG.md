@@ -500,3 +500,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - **Yetki/engel:** `sudo -n systemctl restart ollama` sudo parolası istedi. Etkileşimli `systemctl restart ollama` polkit kimlik doğrulamasında bekleyince iptal ettim. Servis restart'ı kullanıcı terminalinden yapılmalı; parola istemedim ve güvenli olmayan yöntemle aşmaya çalışmadım.
 - **Güncellenen kayıt:** `RAG_BENCHMARK_TODO.md` mevcut GPU teşhisini ve kullanıcı terminalindeki adımı içeriyor. Tam benchmark, GPU-only offload doğrulanınca devam edecek.
 - **Doğrulama:** Benchmark süreci yok; çalışma ağacı ve servis durumu kontrol edildi. Otomatik test çalıştırılmadı.
+- **Açık adım:** Aynı GPU/Xid sorunu sürdüğü için yönetici yetkili servis yeniden başlatması bekleniyor; benchmark başlamadı.
+
+### 2026-12-09 — Juliet raporları için eşleşme ve grup karşılaştırıcısı
+
+- **İş/karar:** GPU kapısı beklenirken TODO'nun son analiz adımını otomatik ve denetlenebilir yapmak için `scripts/compare_juliet_reports.py` ekledim. Araç no-RAG/RAG koşul etiketini ve model, dataset, manifest, split/config hash eşleşmesini kontrol eder; hatalı/eksik veya eşleşmeyen raporları reddeder.
+- **Çıktı:** Global metrik özeti, değişen vaka listesi ve template-group başına TP/FP/FN/safe-file-FP farklarını JSON olarak üretir. 282 dosya / 47 grup ölçümünde vakaları bağımsız saymamak için gruplu farkları görünür kılar.
+- **Belge:** Kullanım komutu `RAG_BENCHMARK_TODO.md` içine eklendi.
+- **Doğrulama:** Değişen script `py_compile` ile sözdizimi kontrolünden geçirilecek; otomatik test çalıştırılmadı. Yeni bir benchmark raporu olmadığı için rapor karşılaştırması henüz çalıştırılmadı.

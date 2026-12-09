@@ -42,6 +42,15 @@ python scripts/benchmark_juliet_java.py \
 
 ## C. Sonuçları karşılaştır ve kararı kaydet
 
+- [ ] Tamamlanan aynı-run raporlarını çift olarak doğrula ve grup bazında özet çıkar:
+
+```bash
+python scripts/compare_juliet_reports.py \
+  reports/<run>_no-rag.json \
+  reports/<run>_rag.json
+```
+
+  Araç; koşul adlarını, model/dataset/manifest/config hash eşleşmesini, case ID ve template gruplarını, errors alanlarını doğrular; global ve template-grup TP/FP/FN/safe-file-FP farklarıyla değişen vakaları JSON verir.
 - [ ] TP, FP, FN, precision, recall, F1, safe-file FP, süre, prompt tokenı ve context karakterlerini yan yana çıkar.
 - [ ] Yalnız toplam skora bakma: 47 template grubunun her birinde hangi kararların değiştiğini ve hata türlerini incele.
 - [ ] Bu Juliet koşusunu aynı sentetik veri ailesindeki bir geliştirme ölçümü olarak raporla. 282 dosyayı 282 bağımsız proje veya yeni dış doğrulama diye sunma.
