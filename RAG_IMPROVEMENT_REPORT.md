@@ -576,6 +576,8 @@ Bu, etiketleme işini başlatmaya hazırlar; **etiketleme tamamlandı anlamına 
 
 İki reviewer formunun eksiksiz ve referans bazında aynı olduğunu doğrulayıp cevap anahtarını okumadan Cohen kappa (vulnerability assessment), quadratic weighted kappa (0–3 relevance), exact agreement ve hata taksonomisi Jaccard özetini üreten `scripts/merge_sqli_flow_reviews.py` eklendi. Birleştirici otomatik uzlaşma yapmaz; birleşik JSONL'de boş `adjudication` alanı bırakır. Formlar hâlâ boş olduğundan bu turda agreement skoru veya hata etiketi üretilmedi.
 
+JSONL formunu tarayıcıda daha kolay doldurmak için `scripts/build_sqli_flow_review_ui.py` eklendi. Her reviewer için ayrı üretilen yerel HTML formu kodu, retrieved safe/vulnerable örnekleri, source-to-sink alanını, relevance puanlarını ve hata türü kutularını gösterir; autosave ve JSONL içe/dışa aktarmayı destekler. Paket, ingestion sırasında türetilen safe kayıtları da açarak toplam 18 retrieved code-example varyantının tamamını gösterir. Üretilen HTML yalnız `reports/` altına yazılır ve answer key'i içermez. Bu turda iki HTML arayüzü üretildi; bu, browser üzerinden insan etiketlemesi yapıldığı anlamına gelmez.
+
 ## 23. NaN embedding hatasının teşhisi ve ingest kurtarması
 
 Önceki izole pair deneyinde görülen BGE-M3 HTTP 500 hatası tam veriyle yeniden üretildi. 5.642 knowledge belgesinin başlangıçta kaldığı aralıktaki batch'ler ikiye bölünerek incelendi; hatanın tek tetikleyicisi `owasp-zero_trust_architecture_cheat_sheet-41` (`Zero Trust Architecture Cheat Sheet - Compliance Benefits`) kaydıydı. Metin veya başlık tek başına embedding alıyordu; başlık ve kısa metnin varsayılan birleşimi `unsupported value: NaN` veriyordu. `Title: ...\nContent: ...` etiketli düzen ise başarılı oldu.

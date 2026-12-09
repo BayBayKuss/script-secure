@@ -377,6 +377,8 @@ Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` ni
 
 İki form tamamlanınca `python scripts/merge_sqli_flow_reviews.py reports/sqli_error_review_dev_reviewer_1.jsonl reports/sqli_error_review_dev_reviewer_2.jsonl --output-jsonl reports/sqli_error_review_dev_merged.jsonl --output-summary reports/sqli_error_review_dev_agreement.json` ile referansları birleştirip safe/vulnerable Cohen kappa, 0–3 relevance weighted kappa, exact agreement ve taxonomy Jaccard üret. Birleştirici answer key okumaz; eksik alanlarda varsayılan olarak durur. Taslak anlaşma sayıları için `--allow-incomplete` kullanılır, bu seçenek eksikleri tamamlanmış etiket saymaz.
 
+JSONL düzenlemek yerine aynı vakaları yerel browser formunda görmek için `scripts/build_sqli_flow_review_ui.py` ile reviewer başına ayrı HTML üret. Arayüz source-to-sink değerlendirmesi, her retrieved örneğe relevance puanı, taxonomi kutuları, local autosave ve JSONL import/export sağlar. Generated HTML kod örnekleri içerdiğinden `reports/` dışına, Git'e veya ZIP'e koyma. HTML arayüzü render edildiği tarayıcıda elle kontrol edildikten sonra JSONL export alınır; merge adımı yine iki ayrı reviewer dosyasını ister.
+
 Bu sekiz vaka yalnızca geliştirme teşhisidir ve aynı OWASP BenchmarkJava kaynağından gelir. İnsan puanı veya yeni bağımsız holdout yerine geçmez. Kaynak snippet'leri, anahtar ve formlar `reports/` altında ignore edilir; Git/ZIP'e alınmaz. Paket doğrulaması: her iki reviewer dosyasında aynı sekiz `FLOW-*` referansı, cevap anahtarında sekiz vaka; blinded formlarda expected/predicted label alanı veya orijinal BenchmarkTest kimliği bulunmaması.
 
 ### Ingestion güvenilirliği: embedding NaN kurtarması

@@ -368,3 +368,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Mevcut collection, bütün vektörler hazırlanıp doğrulanana kadar `recreate` edilmez; Ollama embedding aşamasındaki başarısızlık eski collection'ı korur.
 - İzole `reports/embedding_recovery_test.toml` ve Chroma index'iyle 5.642/5.642 knowledge belgesi ingest edildi. Manifest tek fallback ID'sini kaydetti; Chroma'daki vektör 1.024 boyut ve finite; RAG knowledge search ilgili kayıtı ilk sırada getirdi. Ana `vectordb/` değiştirilmedi.
 - `HOW_TO_RAG_UBUNTU_WSL.md`, hata giderme davranışına göre düzeltildi. Plan ve rapora doğrulanmış sınırlı operational reliability sonucu eklendi. F1/precision/recall benchmarkı yapılmadı, test suite çalıştırılmadı.
+
+## 2026-12-09 — Körlenmiş SQLi inceleme tarayıcı arayüzü
+
+- `scripts/build_sqli_flow_review_ui.py` eklendi. Bir reviewer JSONL paketinden kodu ve retrieved safe/vulnerable örneklerini gösteren, flow assessment, source-to-sink notu, her örneğe 0–3 puan, taxonomy checkbox, local autosave ve JSONL import/export sunan self-contained HTML üretir.
+- Reviewer 1 ve 2 için ayrı HTML `reports/sqli_error_review_dev_reviewer_{1,2}.html` oluşturuldu. Cevap anahtarı girdi olarak alınmaz veya HTML'e eklenmez; her form farklı localStorage namespace'i kullanır. Bu arayüz, iki kişinin insan değerlendirmesi yaptığı anlamına gelmez; formlar henüz boş.
+- İlk arayüz önizlemesinde ingestion sırasında oluşturulan `:safe` kayıtları ham `code_examples.jsonl` içinden doğrudan id ile bulmanın mümkün olmadığı fark edildi. Paket aynı `example_doc` genişletme yoluyla yeniden üretildi; 8 vakada iki RAG koşulunun toplam 18 retrieved code-example varyantı (safe ve vulnerable türleri dahil) artık reviewer UI'da yer alıyor.
+- JSON payload içine `<` escape edilir ve içerik DOM'a `textContent` ile eklenir. Python kaynak dosyası compile edildi; HTML dosyaları üretildi ve ignore edilen `reports/` altında kaldı. Browser test ve test suite çalıştırılmadı.
