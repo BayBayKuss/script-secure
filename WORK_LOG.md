@@ -466,3 +466,12 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - **Doğrulama:** Arşiv 137 tracked dosyayı içeriyor, `ZipFile.testzip()` hatasız ve reports/vectordb/external data/venv yolu içermiyor. Python derleme ve diff kontrolleri temiz.
 - **Açık konular:** İnsan relevance ve SQLi flow etiketleri yok; kalite iyileştirme kapısı hâlâ açık.
 - **Sonraki adım:** Etiketlerden sonra retrieval ranking/örnekleme adaylarını dev'de seç; prefetch değişikliğini yalnız hız optimizasyonu olarak tut.
+
+### 2026-12-09 — Paired-consistent adayının hata analizi
+
+- **İş/karar:** Daha önce reddedilmiş `paired_consistent` deneyinin 100 dosyalık raporunu dosya bazında yeniden inceledim. Adayı geri eklemedim; aktif `paired` varsayılanı değişmedi.
+- **Sonuç:** Mevcut paired RAG 50 TP / 46 FP / 0 FN; aday 45 TP / 40 FP / 5 FN verdi. Aday 6 safe alarmını kaldırırken 5 vulnerable bulguyu kaybetti ve ön kabul kapısını geçmedi. Beş kayıp vakanın tespit edilen satırları, Java SQL metnine `bar` değişkeni concatenation'ı içeren benzer sorgu desenleriydi. Bu, retrieval bağlamı / kaynak-akış ilişkisi için tanı ipucu; `bar`'ın her dosyada kesin untrusted olduğu anlamına gelmez.
+- **Sınırlamalar:** Aynı OWASP BenchmarkJava CWE-89 dev ailesidir, bağımsız holdout değildir. İki güncel indeks-review formu da boş. Bu nedenle kök neden henüz insan tarafından doğrulanmadı.
+- **Plan güncellemesi:** `RAG_IMPROVEMENT_PLAN.md` içine deneyin sayısal sonucu, kayıp vaka ortaklığı ve insan incelemesinden sonra denenebilecek tek değişkenli aday sırasını ekledim. Öncelik iki kör akış incelemesi; sonra uygun flow örneği/taint kanıtı odaklı aday; sonra aynı dev'de TP/FN koruma kapısı. Sonuçlar yerel `reports/` altında kaldı.
+- **Doğrulama:** Reviewer JSONL dosyalarında 5'er vaka var ve ikisi de 0 etiketli. Dosya-bazlı kıyas, kayıtlı JSON raporlarından okundu. Otomatik test çalıştırılmadı.
+- **Teslim arşivi:** `rag.zip` takipli proje dosyalarından yeniden üretilecek; yerel `reports/` ve benchmark kaynakları arşive dahil edilmez.
