@@ -48,7 +48,13 @@ git clone https://github.com/BayBayKuss/script-secure.git
 cd script-secure
 ```
 
-Git yerine teslim edilen `rag.zip` dosyasını açıyorsanız arşivi `~/projects` içine çıkarın, sonra proje klasörüne girin. Zip'in içinde `script-secure/` klasörü bulunmalıdır.
+Git kullanmıyorsanız arşivdeki dosyalar için bir proje klasörü oluşturup ZIP'i onun içine çıkarın:
+
+```bash
+mkdir -p ~/projects/script-secure
+unzip ~/Downloads/rag.zip -d ~/projects/script-secure
+cd ~/projects/script-secure
+```
 
 Ubuntu paket listesini güncelleyin ve Python araçlarını kurun:
 
@@ -116,7 +122,7 @@ embed_model = "qwen3-embedding:0.6b"
 ollama list
 ```
 
-Ollama Linux yükleme komutu ve modellerin boyut/tag bilgileri zamanla değişebilir; [resmi Ollama Linux sayfasını](https://ollama.com/download/linux) ve [model kataloğunu](https://ollama.com/library/qwen3-embedding) kontrol edin. Repo README'sindeki benchmark sonuçları RTX 3080 12 GB ve orada belirtilen model sürümleriyle alınmıştır; bu tutorial'da farklı model kullanırsanız aynı skorları beklemeyin.
+Ollama yükleme komutu ve model etiketleri zamanla değişebilir; [resmi Ollama Linux sayfasını](https://ollama.com/download/linux) ve [model kataloğunu](https://ollama.com/library/qwen3-embedding) gerektiğinde kontrol edin.
 
 ## 5. RAG bilgi kaynaklarını hazırlama
 
@@ -168,42 +174,7 @@ python -m vulnscan search "SQL query built by concatenating request input" -c co
 
 Terminalde sonuçların başlığını, CWE bilgisini ve kaynak alanını inceleyin. Aynı anlamı farklı kelimelerle tarif etmek de ilgili belgeyi buldurabilir; bu, vektör retrieval adımıdır.
 
-Etiketli benchmark örneklerinde retrieval kalitesini analiz modelini çağırmadan ölçmek için:
-
-```bash
-python scripts/benchmark_retrieval.py --config config.toml --output reports/retrieval.json
-python scripts/benchmark_retrieval.py --config config.toml --split dev --output reports/retrieval-dev.json
-python scripts/benchmark_retrieval.py --config config.toml --split holdout --output reports/retrieval-holdout.json
-python scripts/benchmark_retrieval.py --config config.toml --split holdout --include-safe-pairs --output reports/retrieval-holdout-pairs.json
-```
-
-Komut, `benchmark/src/` içindeki `VULN` işaretlerinden test sorguları üretir ve doğru CWE ailesinden kod örneği bulma başarısını dense, BM25 ve hibrit aramada `Recall@k` / MRR ile raporlar.
-
-Aynı benchmarkta sorguyla aynı kodu, bilinen pair'i ve doğrulanmış source group'u dışlayıp ikinci retrieval görünümü almak için (yeni metadata alanlarının indekslenmesi amacıyla önce `ingest --only code_examples` çalıştırın):
-
-```bash
-python scripts/benchmark_retrieval.py --config config.toml --split dev --include-safe-pairs --exclusion-view all --output reports/retrieval-excluded.json
-```
-
-Bu seçenek tüm dil filtresinden geçen adayları arar, self/pair/source-group eşleşmelerini sıralamadan çıkarır ve top-k/RRF'i yeniden hesaplar. Bilinmeyen source-group'lar bağımsız kabul edilmez; doğrulanmış ortak grup yoksa source-group filtresi uygulanmaz. Bu yalnız retrieval teşhisidir ve scanner'ın varsayılan aramasını değiştirmez. `--include-safe-pairs`, manifestteki hedef CWE'si belli safe fixture'ları da sorgu olarak ekler; `target_kind_recall@k` doğru CWE ailesi yanında safe/vulnerable örnek türünün de eşleşmesini ister. Bu metadata proxy'si elle relevance judgement yerine geçmez. Dosya bazlı `dev`/`holdout` ayrımı `benchmark/splits.json` içindedir. RAG ayarını dev üzerinde karşılaştırın; holdout'a nihai ölçümden önce bakıp parametre seçmeyin. Çalıştırmadan önce config'teki embedding modelinin mevcut ChromaDB indeksini oluşturan modelle aynı olduğundan emin olun; uyuşmazsa `ingest` işlemini seçtiğiniz modelle tekrar çalıştırın. Bu, yalnızca retrieval katmanını ölçer; uçtan uca tarama benchmarkı yerine geçmez.
-
-Uçtan uca dev/holdout taraması için:
-
-```bash
-python -m vulnscan bench --split dev
-python -m vulnscan bench --split holdout
-python -m vulnscan bench --split holdout --no-rag
-```
-
-Benchmark dosyalarının provenance/etiket manifestini ve split tutarlılığını doğrulamak için:
-
-```bash
-python scripts/benchmark_manifest.py validate
-```
-
-Komut marker ile metadata etiketlerini, dosya hash'lerini, safe/vulnerable çiftlerinin aynı split'te olmasını ve split'ler arası birebir dosya kopyalarını kontrol eder. Mevcut eski fixture'ların upstream depo/grup bilgisi doğrulanmış değildir; bu nedenle başarılı kontrol tek başına gerçek repo-level leakage olmadığını kanıtlamaz.
-
-Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
+Arama çıktısındaki başlık, CWE ve kaynak bilgileri retrieval sonucunu incelemenizi sağlar. Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
 
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
 
@@ -221,7 +192,7 @@ Ardından lokal LLM ile tam tarama yapın:
 python -m vulnscan scan benchmark/src/python/shop_api.py --lang tr
 ```
 
-Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Bu klonda doğrulanmış örnek çalıştırma beş bulgu verdi (CWE-89, CWE-639, CWE-78, CWE-502, CWE-918); model sürümü/ayarları değişince bulgular da değişebilir. Sunumda `context` adımında getirilen örnekleri/kaynakları ve `scan` adımında üretilen raporu gösterin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
+Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Model sürümü ve ayarları değişince bulunan bulgular da değişebilir; sonuçları geliştirici incelemesinden geçirin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
 
 ## 9. Tam veri setini ve tüm RAG koleksiyonlarını hazırlama
 
@@ -247,49 +218,8 @@ Tam indirme CISA KEV ve NVD verilerini de alır; NVD erişimi yavaş olabilir ve
 - **İndirme kesiliyor:** İlgili `download --only ...` adımını yeniden çalıştırın. NVD kaynakları opsiyoneldir; temel RAG demo'sunda CWE + OWASP yeterlidir.
 - **WSL içinden Windows Ollama kullanımı:** Bu rehber Ubuntu içine kurulan Ollama'yı anlatır. Windows tarafında Ollama zaten çalışıyorsa ikinci servis kurmak yerine `config.toml` içindeki `[ollama] host` değerini erişilebilir Windows Ollama adresine ayarlayın.
 
-## 11. Teslim arşivi hakkında
+## 11. Lisans ve arşiv içeriği
 
-`rag.zip`, proje kaynaklarını, `README.md`, `LICENSE`, bu tutorial'ı, `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md`, `WORK_LOG.md` ve benchmark scriptlerini içermelidir. `.git/`, sanal ortam, ham kaynak indirmeleri, üretilmiş benchmark vakaları/raporları, işlenmiş veri ve ChromaDB indeksi arşive eklenmez; tutorial bu dosyaları yeniden üretme adımlarını verir.
+`rag.zip`, proje kaynaklarını, README'yi, MIT lisansını ve bu çalıştırma rehberini içerir. Model ağırlıkları, ham indirmeler, oluşturulmuş veriler, benchmark sonuçları ve ChromaDB indeksi arşive eklenmez; rehber temel CWE/OWASP bilgisini ve indeksi yerel olarak yeniden oluşturmayı anlatır.
 
-Tutorial komutları örnek bir Ubuntu/WSL kurulumuna yöneliktir. Ekip bilgisayarında uçtan uca denenmeden kurulumun her WSL sürümünde doğrulandığı iddia edilmemelidir. Deneme ortamı ve sonuçları `WORK_LOG.md` içinde tutulur.
-
-Dış güvenlik kaynaklarının lisansları proje kodunun MIT lisansından ayrı olabilir. CWE, OWASP, NVD ve CISA verilerini kullanırken kaynakların lisans/atıf bilgilerini README'de koruyun.
-
-### NIST Juliet Java CWE-89 geliştirme adapter'ı
-
-Bu isteğe bağlı benchmark, NIST SARD Juliet Java 1.1.1 suite #28 arşivini `data/external/JulietJava-1.1.1.zip` konumunda bekler. Arşiv 57 MB olduğundan normal kurulum/indeksleme adımına dahil değildir. Arşivin SHA-256'sı adapter'da doğrulanır; method-flow vakaları ve raporlar `reports/` altında üretilir ve ZIP'e eklenmez. NIST suite sayfası: https://samate.nist.gov/SARD/test-suites/28
-
-```bash
-mkdir -p data/external
-# Resmi NIST SARD suite #28 arşivini indirip yukarıdaki dosya adına kaydedin.
-.venv/bin/python scripts/benchmark_juliet_java.py --split dev --per-group 2 --condition both --output-dir reports
-```
-
-Holdout komutu yalnız dev tuning'i tamamlanınca, aday ayarlar sabitlenmişse bir kez çalıştırılmalıdır:
-
-```bash
-.venv/bin/python scripts/benchmark_juliet_java.py --split holdout --per-group 2 --condition both --output-dir reports
-```
-
-Her Juliet dosyası tek etikete indirgenmez: adapter `bad()` veya `good()` method path'ini reachable helper'larıyla ayrı method-flow vakası olarak çıkarır. Sonuç file/method-flow seviyesindedir; satır localization kanıtı değildir. Bu sentetik suite gerçek repository genellemesini tek başına göstermez. Görülmüş holdout grupları tuning'e geri alınmamalıdır.
-
-## 12. İsteğe bağlı OWASP BenchmarkJava geliştirme deneyi
-
-Bu deney, ana RAG kurulumunun parçası değildir. OWASP BenchmarkJava dosyalarını metin olarak tarar; uygulamayı derlemez veya çalıştırmaz. Dataset GPL-2.0 lisanslı olduğu için `data/external/` altında yerel tutulur; Git commit'ine ve `rag.zip` teslim arşivine eklenmez.
-
-```bash
-mkdir -p data/external
-git clone https://github.com/OWASP-Benchmark/BenchmarkJava.git data/external/BenchmarkJava
-git -C data/external/BenchmarkJava checkout cf1a3e951c25e07dee587d5d6f5474f22f81928c
-python scripts/benchmark_owasp_java.py --per-class 25 --condition both
-```
-
-Komut dört CWE'den (22, 78, 79, 89) sınıf başına 25 açık ve 25 güvenli dosya seçer. `--condition no-rag` ve `--condition rag` koşulları da tek tek çalıştırılabilir. Bu ölçüm dosya seviyesinde expected-results CSV'sine göre skorlanır; doğru satır veya gerçek depolar arası genelleme ölçmez. Raporlar `reports/` altındadır ve büyük model çağrıları nedeniyle uzun sürebilir. Önce küçük smoke koşusu için `--per-class 1 --condition no-rag` kullanın.
-
-## Kaynaklar
-
-- Microsoft, [Install WSL](https://learn.microsoft.com/windows/wsl/install)
-- Ollama, [Linux installation](https://ollama.com/download/linux)
-- Ollama, [Qwen3 Embedding model](https://ollama.com/library/qwen3-embedding)
-- Ollama, [Qwen2.5-Coder model](https://ollama.com/library/qwen2.5-coder)
-- Proje komutlarının tam listesi ve mimari: [README.md](README.md)
+Proje MIT lisanslıdır. CWE, OWASP ve diğer harici kaynaklar kendi lisans ve atıf koşullarına tabidir. Bu rehber, Ubuntu/WSL üzerinde yerel bir kurulum örneği sunar.
