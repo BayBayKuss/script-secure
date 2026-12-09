@@ -313,3 +313,9 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - NIST SARD Juliet Java 1.1.1 suite #28 resmî sayfasından indirildi; 57 MB arşivin SHA-256'sı `d49fa8086bbaa395df2ab912b948929e13b4317950fbcb648e973ca70aab2e68` ile eşleşti. Arşiv gitignored `data/external/` altında kalıyor. NIST suite public-domain ve 23.957 Java vakası/113 CWE içeriyor; kaynak suite bütünüyle ingest edilmedi.
 - Juliet CWE89 baseline pattern'den esinlenen kısa trusted-constant vs request-controlled pair curated Java YAML'a eklendi, build/ingest tamamlandı: 109 curated pair, 767 indexed example. Aynı 100 case ID'li CWE89 cohort'ta 50/46/0, F1 0,6849 ve 46 safe-file FP verdi. Eski RAG'e göre TP/FN aynı, iki safe FP azaldı (BenchmarkTest00592, BenchmarkTest02089); aynı sample'da yeni safe alarm yok.
 - Trace: 88 SQLi hinted chunk'ta aday çift 83 kez, eski JDBC çift 42 kez seçildi. Aday pair aynı OWASP dev setine göre ayarlanmış olduğundan independent holdout doğrulaması olmadan genel iddia yapılmayacak.
+
+## 2026-12-09 — Juliet adapter source-group keşfi
+
+- NIST Juliet Java suite #28 içinde CWE-89 klasöründe 3.722 Java dosyası bulundu. Yaygın adlandırma 60 source/sink template prefix'i verir; ek suffix/variant biçimleri ayrıca envanterlenmelidir.
+- Test dosyaları çoğunlukla aynı class içinde vulnerable `bad()` ve safe `good()`/helper method'ları içerir. Bir dosyayı tek ground-truth etiketiyle tutmak karışık positive/negative akışları sayar; gelecekteki adapter bad/good path'leri method/helper call graph'ıyla ayırmalı ve tüm aynı template varyantlarını split boyunca tek group altında kilitlemelidir.
+- Bu aşamada Juliet ham arşivi yerel/external olarak doğrulandı; tam benchmark adapter ve independent template-heldout ölçümü sonraki plandadır.
