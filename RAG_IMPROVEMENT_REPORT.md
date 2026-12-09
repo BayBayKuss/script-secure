@@ -514,3 +514,41 @@ Vulnerable tespit kaybı olmadı; iki safe-file alarmı kalktı (BenchmarkTest00
 Paired delta: iki false finding azaldı, TP/FN aynı kaldı ve F1 +0,0080 oldu. RAG +68.208 prompt tokenı (yaklaşık +20,6%) ve +78,7 sn kullandı. Fakat **hiçbir güvenli dosyanın alarm durumu düzelmedi**; 26 güvenli method-flow vakanın tümü iki koşulda da en az bir CWE-89 finding aldı. Vaka bazında dört dosyanın finding sayısı değişti: iki safe dosyada birer finding azaldı, bir safe dosyada bir arttı ve bir vulnerable dosyada da bir artış oldu. Bu küçük düşüş safe-file precision problemini çözmüyor.
 
 Bu, 13 template grubundan alınan sentetik NIST subset'idir; gerçek repo genellemesi değildir. Holdout sonuçları artık görüldüğü için bu gruplarda prompt/retrieval tuning yapılmamalıdır. Sonuç, mevcut adayı bir miktar koruyor ancak default RAG değişikliği için yeterli kanıt sunmuyor. OWASP 400-vaka geliştirme koşusunda görülen güvenli CWE-89 alarmı artışıyla birlikte yorumlandığında ana çalışma sırası şudur: (1) vakaya bağlı retrieval trace ve insan relevance incelemesi, (2) safe-flow FP/FN taksonomisi, (3) sadece dev'de tek değişkenli relevance ve end-to-end ablation, (4) yeni source-group'lardan bağımsız holdout.
+
+## 19. Juliet 47-template dev baseline'ı ve context ablation'ları
+
+Bu bölüm, görülen holdout'u tekrar kullanmadan `dev` split'indeki 47 template grubunun her birinden bir bad/good varyantı (94 method-flow vaka) kullanır. No-RAG, paired-RAG ve examples-only koşullarında üretilen kaynak SHA'ları ve case sırası aynıdır. Model `qwen2.5-coder:7b`, embedding `bge-m3:latest`, yerel RTX 4060 Laptop GPU; değerlendirme file/method-flow düzeyindedir.
+
+### Eşleşmiş sonuçlar
+
+| Profil | Tek değişken | TP / FP / FN | F1 | Safe-file FP / 47 | Prompt tokenı | Context karakteri | Süre |
+|---|---|---:|---:|---:|---:|---:|---:|
+| No-RAG | RAG bağlamı kapalı, statik hint aynı | 47 / 54 / 0 | 0,6351 | 47 | 324.714 | 0 | 676,7 sn |
+| Paired RAG baseline | 2 örnek + 2 knowledge | 47 / 54 / 0 | 0,6351 | 47 | 402.707 | 387.894 | 741,7 sn |
+| Paired RAG, examples-only | `top_k_knowledge=0` | 47 / 54 / 0 | 0,6351 | 47 | 369.272 | 221.403 | 688,9 sn |
+| Branch-flow yönergesi | Yalnız `grounding_instructions` | 47 / 56 / 0 | 0,6267 | 47 | 424.003 | 387.894 | 746,4 sn |
+
+Paired baseline ile examples-only arasında bulgu etiketleri ve sayıları aynıydı. Knowledge belgelerini kaldırmak tokenı 33.435 (%8,3), context karakterini 166.491 (%42,9) ve süreyi 52,8 sn (%7,1) azalttı; 47 güvenli vakanın hiçbirini temiz hale getirmedi. Bu, bu Juliet dev kesitinde bir **maliyet azaltma adayıdır**, tespit kalitesi artışı değildir.
+
+Sabit-boolean/source-to-sink yönergesi baseline RAG'e göre FP'yi 54'ten 56'ya çıkardı; F1 0,6351'den 0,6267'ye düştü, safe-file FP değişmedi. Dolayısıyla reddedildi ve default prompt'a eklenmeyecek. Bu, benzer OWASP CWE-89 prompt denemelerindeki olumsuz/etkisiz sonuçlarla uyumludur.
+
+### Retrieval trace teşhisi ve yorum
+
+Baseline RAG trace'i 176 analiz chunk'ı içerdi; 99 chunk'ta CWE-89 hint'i, 77 chunk'ta hint yoktu. Hint'li chunk'lar 198 kod örneği seçimi yaptı, fakat yalnız dört kayıt kullanıldı: Juliet-inspired trusted-constant çifti vulnerable/safe 74/51 kez; genel JDBC Statement çifti vulnerable/safe 25/48 kez seçildi. Knowledge seçimleri toplam 149 kez üç belgeye dağıldı: CWE-89 tanımı 99, SQL Injection Basic örneği 40, Procedure Calls örneği 10. Bu yoğunlaşma retrieval'in dar bir Java SQLi örnek havuzuna dayandığını gösterir; insan relevance etiketi olmadan seçimleri doğru/yanlış diye sınıflandırmayın.
+
+No-RAG ile baseline RAG'in 94 vakadaki bulgu listeleri birebir aynıydı. RAG bu dev koşusunda +77.993 token (+24,0%) ve +65,0 sn (+9,6%) maliyet ekledi, tespit kalitesi değiştirmedi. Examples-only bağlamı azaltmasına rağmen kalite metrikleri ve case-level bulgular aynı kaldı. Güvenli örneklerde görülen aday örüntüler, sabit (`"foo"`) değerin SQL string'ine katılması ve untrusted parametrenin prepared-statement placeholder'ına bağlanmasıdır; bunlar insan doğrulaması gereken hata taksonomisi etiketleridir, otomatik ground truth değildir.
+
+Bu sonuçlar 47 NIST Juliet template grubundan oluşan tek Java/CWE-89 dev kesitiyle sınırlıdır. `top_k_knowledge=0` genel varsayılan yapılmayacak; önce aynı çok-CWE OWASP dev sample'ında ölçülmeli ve 361 pooled retrieval adayının insan relevance incelemesi tamamlanmalıdır. Rapor ve ham vaka çıktıları ignore edilen `reports/` dizinindedir, Git/teslim ZIP'ine eklenmez.
+
+## 20. Örnekler-only profilinin 200-vaka OWASP çok-CWE doğrulaması
+
+Juliet ablation'ındaki `top_k_knowledge=0` context verimliliği adayını sınamak için aynı sabit 200-vaka OWASP BenchmarkJava dev manifestinde (CWE-22/78/79/89, her hücrede 25 vulnerable + 25 safe) iki yalnız-RAG koşusu çalıştırıldı. Her iki raporda sample manifest SHA `c313cd99bea6332071fe3b96d61ac4698284d721d74aacc7117e7cc783a9c691`, dataset revision `cf1a3e951c25e07dee587d5d6f5474f22f81928c`, model `qwen2.5-coder:7b`, embedding `bge-m3:latest`, GPU kullanımı ve aynı source/case sırası vardı. Tek config farkı `top_k_knowledge=2` → `0` idi.
+
+| Profil | TP / FP / FN | F1 | Safe-file FP / 100 | Prompt tokenı | Context karakteri | Süre |
+|---|---:|---:|---:|---:|---:|---:|
+| Paired RAG (knowledge açık) | 83 / 76 / 17 | 0,6409 | 70 | 392.275 | 320.606 | 999,8 sn |
+| Paired RAG, examples-only | 83 / 76 / 17 | 0,6409 | 70 | 369.591 | 211.973 | 995,4 sn |
+
+Per-CWE TP/FP/FN ve safe-file FP değerleri de aynı kaldı: CWE-22 19/16/6 ve 16 safe FP; CWE-78 25/24/0 ve 24; CWE-79 14/13/11 ve 7; CWE-89 25/23/0 ve 23. Knowledge belgelerini kapatmak 22.684 token (%5,8) ve 108.633 context karakteri (%33,9) azalttı; toplam süre 4,4 sn (%0,4) daha kısa oldu. Bu, 200-vaka dev ölçümünde **kalite kaybı olmadan daha kısa prompt/context** sağladı; hiçbir safe-file yanlış alarmını temizlemedi ve F1'i artırmadı.
+
+Juliet 94-vaka dev sonucu da aynı yönü destekliyor: examples-only kaliteyi ve vaka tahminlerini korudu; token %8,3, context %42,9 ve süre %7,1 azaldı (§19). İki kaynağın bu geliştirme sonuçları, knowledge kapatmayı context verimliliği için güçlü bir aday yapar, fakat daha az bağlamın başka dillerde/CWE'lerde veya görülmemiş source-group'ta aynı kalacağını kanıtlamaz. Üretim config'i bu aşamada değiştirilmedi; independent holdout/final review ve 361 retrieval adayının insan relevance etiketleri hâlâ bekliyor. Bu iki OWASP raporu ve trace `reports/` altında kalır; GPL-2.0 kaynak verisi repoya veya ZIP'e alınmaz.

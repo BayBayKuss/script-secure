@@ -361,14 +361,16 @@ Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` ni
 
 ### Sonraki doğrudan uygulanabilir adımlar
 
-1. Benchmark adapter'ını gözden geçirip manifest/split'i sürümlü hale getir; bu holdout üzerinde başka tuning yapma.
-2. OWASP 400-vaka raporundaki beş yeni güvenli CWE-89 alarmı ve Juliet'teki güvenli path'lerin trace'lerini çıkartıp vaka bazlı hata inceleme tablosuna bağla.
-3. 361 pooled retrieval adayı için iki bağımsız gözden geçirme kaydı üret; puanlar bitmeden ranking, top-k veya context seçim varsayılanı değiştirme.
-4. İnsan etiketleriyle relevance sonuçlarını skorla, self/pair/source-group exclusion görünümünü ayrıca üret ve en fazla iki dev adayı seç.
-5. Aynı sabit dev üzerinde end-to-end paired ablation yap; başarısız adayları reddet ve karar nedenini rapora yaz.
-6. Ancak başarılı ve sabitlenmiş adaydan sonra yeni, kaynak grubu bağımsız holdout hazırla ve bir kez değerlendir.
+1. **Tamamlandı:** Juliet adapter, sabit template split'i ve ilk 52-vaka holdout ölçümü. Görülmüş 13 holdout grubunda tuning yapma.
+2. **Tamamlandı:** 47 Juliet dev grubunda 94-vaka (47 safe/47 vulnerable) no-RAG/RAG baseline'ı. İki koşul aynı finding setini üretti; RAG'in end-to-end katkısı görülmedi.
+3. **Tamamlandı, reddedildi:** Sabit-boolean ve source-to-sink takibi yönergesi. Dev F1'ini düşürdü ve safe-file FP'yi azaltmadı; prompt'a alınmayacak.
+4. **Dev'de doğrulandı, varsayılan kararı açık:** `top_k_knowledge=0`, Juliet'te ve aynı 200-vaka/four-CWE OWASP manifestinde paired-RAG ile aynı TP/FP/FN ve CWE sonuçlarını verdi. OWASP'ta token -%5,8, context -%33,9, süre yaklaşık aynı; kalite ve safe-file FP değişmedi. Bunu tespit kalitesi kazanımı değil, context verimliliği adayı olarak değerlendir. Global default kararı öncesi bu bulguyu holdout'a dokunmadan ve teslimin hangi bağlamı göstermesi gerektiğini gözeterek gözden geçir.
+5. **İnsan incelemesi gerekiyor:** 361 pooled retrieval adayı ve OWASP'taki beş yeni-safe-FP vaka trace'leri için iki bağımsız relevance/hata etiketi. Bu sonuç olmadan yeni kod örneği, retriever veya reranker seçme.
+6. İnsan etiketleriyle retrieval relevance skorlarını, self/pair/source-group exclusion görünümünü ve hata taksonomisini üret; en fazla iki dev adayı seç.
+7. Adayları aynı sabit dev üzerinde paired end-to-end ölç; başarısız adayları reddet ve gerekçeyi rapora yaz.
+8. Ancak başarılı ve sabitlenmiş adaydan sonra yeni, kaynak grubu bağımsız holdout hazırla ve bir kez değerlendir.
 
-Bu yol haritasının mevcut tamamlanma durumu: Juliet adapter ve ilk heldout pilotu hazır; 361 retrieval adayı insan etiketlemesi, hata taksonomisi, dev ablation ve yeni bağımsız holdout henüz tamamlanmadı. RAG'in genel olarak iyileştiği sonucu çıkarılmamalıdır.
+Bu yol haritasının mevcut tamamlanma durumu: Juliet adapter, ilk heldout pilotu, 47-grupluk dev baseline'ı, iki Juliet ablation'ı ve 200-vaka/four-CWE OWASP examples-only ablation'ı tamamlandı. Sabit-boolean prompt adayı reddedildi. Knowledge kapalı profil iki dev kaynakta kaliteyi koruyup prompt/context maliyetini azalttı; safe-file yanlış alarmlarını azaltmadığı ve independent holdout'ta doğrulanmadığı için henüz final varsayılan kararı değil. 361 retrieval adayı insan etiketlemesi, hata taksonomisi ve yeni bağımsız holdout hâlâ eksik. Bu kanıt RAG'in genel tespit kalitesinin iyileştiğini göstermiyor; yalnızca context verimliliği adayı destekliyor.
 
 ### Sonraki deney — SQLi guard örneğinin kabul kapısı (2026-12-09)
 

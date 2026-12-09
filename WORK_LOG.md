@@ -327,3 +327,19 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Dört case'in finding sayısı değişti: iki güvenli case'de birer finding azaldı, bir güvenli case'de bir arttı, bir vulnerable case'de bir arttı. Hiçbir safe case temiz hale gelmedi. Bu 13 template grupluk sentetik subset bağımsız gerçek-repo başarısı değildir; holdout artık tuning için kullanılmayacak.
 - RAG iyileştirme planı ve rapor, OWASP 400-vaka bulgusu ile bu Juliet ölçümünü birleştirerek güncellendi. Öncelik: retrieval trace + çift kör human relevance judgement, safe-flow hata taksonomisi, yalnız dev'de en fazla iki kontrollü ablation, ardından yeni source-group holdout. Default ayar/model değiştirilmedi.
 - Çalıştırılan işlem veri benchmarkıdır; test suite eklenmedi veya çalıştırılmadı. Paketleme, doküman/doğrulama ve Git durumu sonraki adımlardır.
+
+## 2026-12-09 — Juliet dev baseline ve RAG context ablation'ları
+
+- 47 dev template grubundan birer vulnerable/safe method-flow (94 vaka) aynı manifest ve generated-source hash'leriyle no-RAG ve paired-RAG tarandı. No-RAG ve RAG iki koşulda da TP/FP/FN=47/54/0, F1=0,6351 ve safe-file FP=47/47 verdi. RAG +77.993 prompt tokenı (%24,0), +387.894 context karakteri ve +65,0 sn ekledi; vaka bazında bulgu listeleri birebir aynıydı.
+- RAG trace: 176 chunk (99 CWE-hint, 77 hintsiz); 198 örnek seçimi yalnız dört Java SQLi kaydına yoğunlaştı. Juliet trusted-constant pair vulnerable/safe 74/51 kez; JDBC Statement pair 25/48 kez seçildi. Knowledge seçimi 149 kez üç belgeye dağıldı. Retrieval relevance insan tarafından henüz puanlanmadı.
+- Dev-only sabit-boolean/source-to-sink yönergesi ablation'ı aynı üretilmiş 94 kod kaynağında TP/FP/FN=47/56/0, F1=0,6267 ve safe-file FP=47/47 verdi; baseline paired RAG F1=0,6351 idi. Aday reddedildi. Genel prompt değişikliği yapılmadı.
+- Examples-only (`top_k_knowledge=0`) ablation'ı TP/FP/FN=47/54/0 ve F1=0,6351'i korudu; safe-file FP yine 47/47. Paired RAG'e kıyasla 33.435 prompt tokenı (%8,3), 166.491 context karakteri (%42,9) ve 52,8 sn (%7,1) azalttı. Bu yalnız Juliet CWE-89 dev maliyet kazanımıdır; kalite kazanımı değildir ve config default'u değiştirilmedi.
+- Plan ve rapor, OWASP 400-vaka ölçümü ile Juliet holdout/dev ölçümlerine göre güncellendi. Sıradaki kapı: `top_k_knowledge=0` profilini aynı sabit çok-CWE OWASP dev sample'ında doğrulamak; retrieval judgement sheet'teki 361 adayı iki reviewer ile etiketlemek; sonra en fazla iki aday için dev paired ablation. Holdout tuning'e açılmayacak.
+- Benchmarklar GPU'da çalıştı. Unit/test suite eklenmedi veya çalıştırılmadı.
+
+## 2026-12-09 — Examples-only context profilinin OWASP doğrulaması
+
+- Aynı 200 dosyalı OWASP BenchmarkJava stratified dev manifesti (`c313cd99bea6332071fe3b96d61ac4698284d721d74aacc7117e7cc783a9c691`, CWE-22/78/79/89) paired RAG ve yalnız `top_k_knowledge=0` profiliyle tarandı. Dataset revision `cf1a3e951c25e07dee587d5d6f5474f22f81928c`; model Qwen 7B, BGE-M3 ve yerel GPU.
+- Default paired RAG: TP/FP/FN 83/76/17, F1 0,6409, safe-file FP 70/100, 392.275 token, 320.606 context char, 999,8 sn. Examples-only aynı TP/FP/FN, F1, safe-file FP ve tüm CWE kırılımlarını verdi; token 369.591 (-22.684, -5,8%), context 211.973 (-108.633, -33,9%), süre 995,4 sn (-4,4).
+- Juliet 94-dev context ablation'ı da kaliteyi değiştirmeden maliyeti düşürmüştü. Birlikte bu, knowledge belgelerini kapatmanın iki dev kaynağında context verimliliği kazancı olduğunu gösterir; tespit kalitesi yükselmedi, safe-file FP azalmadı ve bağımsız holdout kanıtı yok. Config default'u değiştirilmedi.
+- Plan ve rapor güncellendi. Sonraki işler: 361 pooled retrieval adayının iki-bağımsız-reviewer etiketlemesi, OWASP safe-FP trace incelemesi, gerekirse daha önce görülmemiş repository/source-group ile final validation. Benchmarklar dış dataset'i repoya/ZIP'e kopyalamadan çalıştı; test suite çalıştırılmadı.
