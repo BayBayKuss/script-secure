@@ -298,3 +298,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Aday çift çıkarıldıktan sonra veri yeniden işlendi ve yalnız code-example index'i yeniden kuruldu: 108 curated pair / 765 embedded örnek. `vulnscan doctor` Ollama, modeller, JSONL sayımları ve iki Chroma koleksiyonunu doğruladı.
 - Geri dönüş kontrolü: aynı 50 CWE-89 dosyasında paired-RAG tekrar 25/25/0, F1 0,6667 ve 25 safe-file FP verdi; önceki baseline ile aynı. Bu, candidate'ın recall düşüren etkisinin ana index'ten kaldırıldığını doğrular; safe FP halen açık iyileştirme konusudur.
 - Top-k=4 ablation rapora eklendi: aynı 22/20/3 ve F1 0,6567, fakat +954 prompt tokenı ve +4.506 context karakteri; FN'ler geri kazanılmadı.
+
+## 2026-12-09 — 400 dosyalık eşleşmiş OWASP değerlendirmesi
+
+- Dört CWE × iki etiket hücresinde 50'şer dosya ile 400 vaka seçildi; aynı manifest üzerinde no-RAG ve paired-RAG GPU koşuları tamamlandı. Benchmark toplam yaklaşık 66 dk sürdü.
+- Manifest SHA-256 `650b1e58cd942d5a0be6e7c41884b598fcfbc7eddf6de3549676ee4e892f0a46`; upstream dataset revision ve proje/config hash'leri raporda kayıtlı; her iki koşu aynı 400 vaka, aynı model ve aynı config'i kullandı.
+- no-RAG 158/165/42, F1 0,6042, safe-file FP 142/200; RAG 162/159/38, F1 0,6219, safe-file FP 147/200. F1 +0,0177 ve TP +4 olurken güvenli dosya yanlış alarmı +5 oldu. CWE-89'da 3 ek TP ve 5 safe-file FP artışı; diğer hücrelerin çoğu sabit kaldı.
+- Dokuz dosyanın sınıflandırması değişti: dört vulnerable miss RAG ile bulundu, beş safe dosyada yeni SQLi alarmı çıktı. 88 CWE-89 ipuçlu chunk'ın hepsine aynı JDBC safe/vuln pair seçildi.
+- Karar: varsayılan retrieval profili değişmedi. Geniş örneklem RAG F1/recall kazanımını destekliyor fakat güvenli-dosya yanlış alarmlarını artırıyor; veriler tek GPL BenchmarkJava kaynağından geliştirme ölçümü, bağımsız holdout değil. Next gate: pooled relevance sheet'teki 361 adayı insan reviewers'ın değerlendirmesi ve source-group ayrımlı yeni holdout.

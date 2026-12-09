@@ -344,3 +344,16 @@ Constant-guard çiftli güncel index, aynı `c313cd99...` vaka manifestinde 80/7
 **Kabul sonucu:** Güncel 200-vaka ölçümü F1'i eski paired-RAG'e göre düşürdü ve üç SQLi tespitini kaybetti. Top-k=4 ablation aynı 50-vaka metriğini verdi, sadece prompt/context maliyetini artırdı. Bu nedenle guard çifti ana `data/curated/java.yaml` korpusundan çıkarıldı; deney kaydı ve hata vaka adları raporda korunuyor. İleride yeni bir safe/vulnerable çift eklemek için en azından aynı geliştirme setinde TP/FN kaybı olmaması veya önceden kararlaştırılmış iş-maliyeti kriterini karşılaması kabul koşulu olsun. Ardından bağımsız source-group değerlendirmesi gerekir.
 
 **Geri dönüş doğrulaması:** Çift çıkarılıp index yeniden kurulduktan sonra aynı 50 CWE-89 ölçümü 25/25/0, F1 0,6667 ve 25 safe-file FP verdi; önceki paired-RAG sonucu birebir tekrarlandı. Dolayısıyla mevcut temel profile dönüldü. False-positive azaltımı hâlâ çözülmemiş ana RAG iyileştirme hedefidir.
+
+### Güncel genişletilmiş ölçüm: 400 OWASP dosyası (2026-12-09)
+
+Dört CWE'nin her birinde 50 vulnerable + 50 safe dosya kullanılarak aynı manifest üzerinde paired no-RAG/RAG ölçümü tamamlandı. Hash `650b1e58cd942d5a0be6e7c41884b598fcfbc7eddf6de3549676ee4e892f0a46`, upstream revision `cf1a3e951c25e07dee587d5d6f5474f22f81928c`, 7B coder model ve GPU.
+
+| Koşul | TP/FP/FN | F1 | Safe-file FP / 200 | Süre | Prompt tokens |
+|---|---:|---:|---:|---:|---:|
+| no-RAG | 158/165/42 | 0,6042 | 142 | 1.930,7 sn | 657.501 |
+| paired RAG | 162/159/38 | 0,6219 | 147 | 2.048,6 sn | 793.602 |
+
+RAG +4 TP, -6 toplam FP, -4 FN, +0,0177 F1 getirdi; ancak safe-file FP +5 oldu. Bu beş yeni güvenli alarm CWE-89 hücresinde; CWE-89 vulnerable vakalarda üç ek TP ve 10 daha az yanlış bulguya karşın safe-file FP 43'ten 48'e çıktı. CWE-22 yalnız bir vaka iyileşti; CWE-78 ve CWE-79 değişmedi. 88 SQLi-hint chunk'ın tamamında aynı JDBC örnek çifti seçildi. Bu nedenle sonuç RAG'in bu örneklemde F1/recall avantajı verdiğini, ancak false-positive hedefini henüz çözmediğini gösteriyor; varsayılan retrieval değişmeyecek.
+
+**Sıradaki işler:** (1) Safe SQLi dosyalarındaki beş yeni alarmı ve retrieved JDBC örneğini kaynak-sink akışına göre iki ekip üyesi ayrı ayrı relevance-review etsin; 361 havuz adayını tamamlayıp anlaşmazlıkları uzlaştırın. (2) Java CWE-89 korpusundaki mekanizma çeşitliliği boşluğunu lisansı/provenance'ı doğrulanmış, bağımsız source group'lardan giderin; OWASP GPL kodunu MIT arşivine taşımayın. (3) retrieval değişikliğini yalnız dev üzerinde seçin ve aynı 400 set üzerinde karar verin; safe-file FP azalırken vulnerable TP/FN kaybına izin vermeyen kabul eşiği kullanın. (4) ardından farklı repository/template grubundan kilitli holdout üzerinde tek final karşılaştırma yapın. Tüm 400-vaka sonuçları aynı benchmark ailesinden geliştirme verisidir.
