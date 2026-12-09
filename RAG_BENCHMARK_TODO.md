@@ -14,10 +14,12 @@ Amaç: Aynı Juliet CWE-89 geliştirme vakalarında no-RAG ve mevcut RAG koşull
 
 ## A. Önce GPU/Ollama durumunu düzelt
 
-- [ ] Önceki yarım benchmark'ın durduğunu doğrula; aynı anda ikinci bir benchmark çalıştırma.
-- [ ] Ollama servisini yeniden başlat: `sudo systemctl restart ollama`.
-- [ ] Modeli kısa bir istekle yükle: `ollama run qwen2.5-coder:7b "Yalnızca OK yaz."`.
-- [ ] `ollama ps` ile modelin tam GPU'da çalıştığını doğrula. `CPU/GPU` karışık görünüyorsa veya yalnız birkaç katman GPU'ya yüklenmişse tam benchmark'a geçme.
+- [x] Önceki yarım benchmark'ın durduğu doğrulandı; aynı anda ikinci benchmark çalışmıyor.
+- [x] Kullanıcı `sudo systemctl restart ollama` çalıştırdı.
+- [x] Kısa model isteği `OK` döndürdü; ancak Ollama GPU'yu kullanmadığı için bu GPU geçişini sağlamadı.
+- [ ] Tam Ubuntu sistemini yeniden başlat: `sudo reboot`. Bu adımda açık işlerini kaydet; servis restart'ı CUDA'yı düzeltmedi.
+- [ ] Sistem açıldıktan sonra modeli kısa bir istekle yükle: `ollama run qwen2.5-coder:7b "Yalnızca OK yaz."`.
+- [ ] `ollama ps` ile modelin tam GPU'da çalıştığını doğrula. `CPU/GPU` karışık görünüyorsa veya CPU gösteriyorsa benchmark'a geçme.
 - [ ] `nvidia-smi` çıktısında model çalışırken GPU belleği/kullanımının arttığını doğrula.
 - [ ] Ollama günlüklerinde `CUDA error`, `failed to initialize CUDA`, `runner terminated` veya model isteğinde HTTP 500 olmadığını doğrula.
 
@@ -62,8 +64,8 @@ python scripts/compare_juliet_reports.py \
 
 - [x] 282 vakalık `dev`, `per-group=3` manifesti hazırlandı; 47 grup ve 141/141 dengeli etiket doğrulandı. Bu manifest yerel ve ignored `reports/` altındadır.
 - [x] İlk büyük koşu kullanıcı duraklatmasıyla 424/1074 parçadayken kesildi; ikinci koşu CUDA hatasıyla 1/1074 parçadayken durduruldu. İkisinde de geçerli metrik raporu oluşmadı.
-- [ ] Ollama GPU offload'ını düzelt ve doğrula. **Güncel bulgu:** `ollama stop` sonrası kısa Qwen isteği `OK` döndürdü, ancak `ollama ps` hâlâ yaklaşık `60% CPU / 40% GPU` gösteriyor; GPU kapısı geçilmedi. Ollama journal'ında `ggml_cuda_init: failed to initialize CUDA: unknown error` ve `failure during GPU discovery` görünüyor. Kernel günlüğünde eski Ollama runner PID'si `1118775` için NVIDIA `Xid 31` MMU fault kaydı var. `sudo -n systemctl restart ollama` parola istedi; kullanıcı oturumu olmadan doğrudan `systemctl restart ollama` polkit kimlik doğrulamasında beklediği için iptal edildi. Henüz tam GPU offload doğrulanmadı.
+- [ ] Ollama GPU offload'ını düzelt ve doğrula. **Güncel bulgu:** Kullanıcı `sudo systemctl restart ollama` sonrasında kısa istekte `OK` aldı, ancak `ollama ps` `100% CPU`, `nvidia-smi` 15 MiB model GPU belleği gösteriyor. Yeni Ollama günlüğünde CUDA discovery runner'ı çöktüğü için `GPULayers=[]` ve CPU fallback var; eski runner için Xid 31 kaydı duruyor. Servis restart yeterli olmadı.
 - [ ] Aynı koşuyu no-RAG + RAG birlikte tamamla.
 - [ ] Tam raporları analiz et ve çalışma kaydına ekle.
 
-**Kullanıcı terminalinde gereken adım:** `sudo systemctl restart ollama` komutunu çalıştırıp ardından kısa Qwen isteği ve `ollama ps` kontrolünü yap. `ollama ps` GPU-only offload gösterene kadar benchmark'ı başlatma.
+**Kullanıcı terminalinde gereken adım:** Açık işleri kaydedip Ubuntu'yu `sudo reboot` ile yeniden başlat. Sistem açılınca kısa Qwen isteği ve `ollama ps`/`nvidia-smi` kontrollerini tekrarla. Hâlâ CPU fallback varsa benchmark'ı başlatma; GPU sürücüsü/Ollama CUDA teşhisini sürdür.

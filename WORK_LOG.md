@@ -508,3 +508,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - **Çıktı:** Global metrik özeti, değişen vaka listesi ve template-group başına TP/FP/FN/safe-file-FP farklarını JSON olarak üretir. 282 dosya / 47 grup ölçümünde vakaları bağımsız saymamak için gruplu farkları görünür kılar.
 - **Belge:** Kullanım komutu `RAG_BENCHMARK_TODO.md` içine eklendi.
 - **Doğrulama:** Değişen script `py_compile` ile sözdizimi kontrolünden geçirilecek; otomatik test çalıştırılmadı. Yeni bir benchmark raporu olmadığı için rapor karşılaştırması henüz çalıştırılmadı.
+
+### 2026-12-09 — Ollama servis restart'ı sonrası GPU doğrulaması
+
+- **İş/karar:** Kullanıcı `sudo systemctl restart ollama` çalıştırıp kısa Qwen kontrolünü yaptı; restart sonrası durum yeniden ölçüldü.
+- **Sonuç:** Kısa prompt `OK` verdi, fakat `ollama ps` `100% CPU`, `nvidia-smi` 15 MiB GPU belleği gösterdi. Yeni servis günlüklerinde CUDA discovery runner'ı `runner crashed` nedeniyle `GPULayers=[]` ile CPU fallback yaptı. Eski runner için kernel Xid 31 kaydı var. Dolayısıyla benchmark geçiş kapısı hâlâ başarısız.
+- **Sonraki adım:** Ollama servis restart'ı yetmedi; TODO, kullanıcının açık işlerini kaydedip Ubuntu'yu yeniden başlatmasını ve açılış sonrası GPU kontrollerini tekrarlamasını isteyecek şekilde güncellendi. NVIDIA Xid 31 için resmi katalog, MMU fault'un uygulama/driver/hardware kaynaklı olabileceğini ve uygulama/CUDA teşhisini öneriyor; Ollama Linux NVIDIA troubleshooting ayrıca UVM kontrolü ve reboot öneriyor.
+- **Dosyalar:** `RAG_BENCHMARK_TODO.md`, `WORK_LOG.md`.
+- **Doğrulama:** Sistem restart sonrası runner ve journal incelendi. Benchmark çalışmıyor; tam RAG/no-RAG raporları yok. Otomatik test çalıştırılmadı.
