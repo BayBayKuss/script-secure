@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 from pathlib import Path
 
 
@@ -16,10 +18,16 @@ def load_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def render(rows: list[dict], reviewer: str) -> str:
+def render(rows: list[dict], reviewer: str, packet_hash: str) -> str:
     payload = json.dumps(rows, ensure_ascii=False)
     payload = payload.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    return TEMPLATE.replace("__DATA__", payload).replace("__REVIEWER__", json.dumps(reviewer))
+    replacements = {
+        "__DATA__": payload,
+        "__REVIEWER__": json.dumps(reviewer),
+        "__PACKET_HASH__": json.dumps(packet_hash),
+    }
+    return re.sub(r"__DATA__|__REVIEWER__|__PACKET_HASH__",
+                  lambda match: replacements[match.group(0)], TEMPLATE)
 
 
 TEMPLATE = r'''<!doctype html>
@@ -52,7 +60,7 @@ textarea{width:100%;min-height:66px;background:#0b1015;color:inherit;border:1px 
  <section><h2>Likely error or control types</h2><div id="taxonomy" class="row"></div><h3>Evidence / notes</h3><textarea id="notes" placeholder="Brief evidence for the assessment and relevance scores."></textarea></section>
 </main>
 <script>
-const initial=__DATA__, reviewer=__REVIEWER__, storageKey='script-secure-sqli-flow-review-v1-'+reviewer;
+const initial=__DATA__, reviewer=__REVIEWER__, packetHash=__PACKET_HASH__, storageKey='script-secure-sqli-flow-review-v1-'+reviewer+'-'+packetHash;
 let state=initial;
 try{const saved=localStorage.getItem(storageKey);if(saved){const prior=JSON.parse(saved);if(Array.isArray(prior)&&prior.length===state.length&&prior.every(x=>state.some(y=>y.review_ref===x.review_ref)))state=prior;}}catch(e){}
 const $=id=>document.getElementById(id), tags=state[0]?.review_scale?.error_taxonomy||[];let index=0;
@@ -60,7 +68,7 @@ function node(tag,attrs={},text=''){const n=document.createElement(tag);for(cons
 function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state));$('status').textContent='Saved locally at '+new Date().toLocaleTimeString();}catch(e){$('status').textContent='Local storage unavailable/full; download a JSONL backup.';}}
 function updateReview(fn){fn(state[index].review);persist();draw();}
 function draw(){const row=state[index],rev=row.review||{};$('case').value=String(index);$('source').textContent=row.code||'';$('assessment').value=rev.assessment||'';$('flow').value=rev.source_to_sink||'';$('notes').value=rev.notes||'';
- $('progress').textContent=`Case ${index+1}/${state.length} · ${state.filter(r=>r.review?.assessment&&r.review?.context_scores?.every(s=>Number.isInteger(s.mechanism_relevance)&&s.mechanism_relevance>=0&&s.mechanism_relevance<=3)).length}/${state.length} complete`;
+ $('progress').textContent=`Case ${index+1}/${state.length} · ${state.filter(r=>r.review?.assessment&&r.review?.source_to_sink?.trim()&&r.review?.taxonomy?.length&&r.review?.context_scores?.length&&r.review.context_scores.every(s=>Number.isInteger(s.mechanism_relevance)&&s.mechanism_relevance>=0&&s.mechanism_relevance<=3)).length}/${state.length} complete`;
 const contexts=$('contexts');contexts.replaceChildren();for(const ctx of row.retrieved_contexts||[]){const block=node('div',{class:'context'});block.append(node('h3',{},ctx.condition.replaceAll('_',' ')));for(let j=0;j<(ctx.examples||[]).length;j++){const ex=ctx.examples[j],score=(rev.context_scores||[]).find(s=>s.condition===ctx.condition&&s.example_index===j);const card=node('article',{class:'example'});card.append(node('h4',{},ex.title),node('div',{class:'row'},`${ex.cwe} · ${ex.language} · ${ex.example_kind}`),node('h5',{},`Retrieved ${ex.example_kind} code`),node('pre',{class:'code'},ex.code||''));if(ex.fixed_code)card.append(node('h5',{},'Secure counterpart'),node('pre',{class:'code'},ex.fixed_code));card.append(node('h5',{},'Explanation'),node('p',{},ex.explanation||''));const label=node('label',{},'Mechanism relevance 0–3');const input=node('input',{type:'number',min:'0',max:'3',step:'1'});input.value=score?.mechanism_relevance??'';input.onchange=()=>{if(score){score.mechanism_relevance=input.value===''?null:Number(input.value);persist();draw();}};label.append(input);card.append(label);const note=node('textarea',{placeholder:'Evidence for this retrieved example score'});note.value=score?.note||'';note.oninput=()=>{if(score){score.note=note.value;persist();}};card.append(note);block.append(card);}if(ctx.knowledge_titles?.length)block.append(node('p',{class:'muted'},'Knowledge: '+ctx.knowledge_titles.join('; ')));contexts.append(block);}
  const tax=$('taxonomy');tax.replaceChildren();for(const tag of tags){const label=node('label');const input=node('input',{type:'checkbox'});input.checked=(rev.taxonomy||[]).includes(tag);input.onchange=()=>updateReview(r=>{const chosen=new Set(r.taxonomy||[]);input.checked?chosen.add(tag):chosen.delete(tag);r.taxonomy=[...chosen];});label.append(input,document.createTextNode(' '+tag));tax.append(label);}
 }
@@ -78,10 +86,11 @@ def main() -> int:
     parser.add_argument("--input", required=True, type=Path, help="one blinded reviewer JSONL packet")
     parser.add_argument("--output", required=True, type=Path, help="generated HTML path under ignored reports/")
     args = parser.parse_args()
-    reviewer = args.input.stem.rsplit("_", 1)[-1]
+    reviewer = args.input.stem
+    packet_hash = hashlib.sha256(args.input.read_bytes()).hexdigest()[:16]
     rows = load_jsonl(args.input)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(render(rows, reviewer), encoding="utf-8")
+    args.output.write_text(render(rows, reviewer, packet_hash), encoding="utf-8")
     print(f"wrote local blinded review UI: {args.output}; contains source snippets, do not publish")
     return 0
 

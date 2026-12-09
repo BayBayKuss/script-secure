@@ -60,10 +60,14 @@ def _validated_review(row: dict[str, Any], reviewer: str, allow_incomplete: bool
     assessment = review.get("assessment")
     if assessment not in ASSESSMENTS:
         errors.append(f"{reviewer}:{row['review_ref']}: assessment must be one of {ASSESSMENTS}")
+    if not isinstance(review.get("source_to_sink"), str) or not review["source_to_sink"].strip():
+        errors.append(f"{reviewer}:{row['review_ref']}: source_to_sink explanation is required")
     taxonomy = review.get("taxonomy")
     if not isinstance(taxonomy, list) or any(tag not in TAXONOMY for tag in taxonomy):
         errors.append(f"{reviewer}:{row['review_ref']}: taxonomy has invalid tag(s)")
         taxonomy = []
+    elif not taxonomy:
+        errors.append(f"{reviewer}:{row['review_ref']}: select at least one error taxonomy tag (use 'other' if needed)")
     scores = review.get("context_scores")
     if not isinstance(scores, list):
         errors.append(f"{reviewer}:{row['review_ref']}: context_scores must be a list")
@@ -104,7 +108,12 @@ def merge(left_rows: dict[str, dict], right_rows: dict[str, dict], allow_incompl
             for item in review.get("context_scores", []):
                 if not isinstance(item, dict):
                     continue
-                key = (str(item.get("condition", "")), item.get("example_index"))
+                condition, example_index = item.get("condition"), item.get("example_index")
+                if not isinstance(condition, str) or type(example_index) is not int:
+                    raise ValueError(f"{ref}: context score must include a string condition and integer example_index")
+                key = (condition, example_index)
+                if key in result:
+                    raise ValueError(f"{ref}: duplicate context score row {key}")
                 result[key] = item.get("mechanism_relevance")
             return result
 
