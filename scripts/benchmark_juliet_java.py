@@ -443,6 +443,8 @@ def main() -> int:
             "prompt_tokens": sum(chunk.get("prompt_tokens", 0) for chunk in scan.chunk_stats),
             "context_chars": sum(chunk.get("context_chars", 0) for chunk in scan.chunk_stats),
             "truncated_chunks": scan.truncated_chunks, "errors": scan.errors,
+            "constant_branches_folded": scan.constant_branches_folded,
+            "static_flow_annotations": scan.static_flow_annotations,
             "manifest": str(manifest_path), "retrieval_trace": str(trace_path) if trace_path else None,
             "metrics": metrics,
         }

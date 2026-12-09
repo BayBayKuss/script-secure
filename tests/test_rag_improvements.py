@@ -6,6 +6,77 @@ from vulnscan.markers import strip_markers
 from vulnscan.config import resolve
 from vulnscan.hints import Hint
 from vulnscan.retriever import Retriever
+from vulnscan.java_reachability import (annotate_java_method_constants,
+                                        evaluate_java_constant_condition,
+                                        fold_java_constant_branches)
+
+
+class JavaConstantBranchTests(unittest.TestCase):
+    def test_masks_unreachable_user_input_assignment_and_preserves_line_numbers(self):
+        source = '''class Demo {
+    String name;
+    void run(HttpServletRequest request) {
+        if (false) {
+            name = request.getParameter("name");
+        } else {
+            name = "guest";
+        }
+        query("SELECT * FROM users WHERE name='" + name + "'");
+    }
+}
+'''
+        folded, events = fold_java_constant_branches(source)
+        self.assertEqual(folded.count("\n"), source.count("\n"))
+        self.assertEqual(len(events), 1)
+        self.assertNotIn('name = request.getParameter', folded)
+        self.assertNotIn("unreachable", folded)
+        self.assertIn('name = "guest"', folded)
+        self.assertEqual(folded.splitlines().index(next(line for line in folded.splitlines()
+                                                        if 'query(' in line)), 8)
+
+    def test_masks_dead_else_but_keeps_live_user_input(self):
+        source = 'if (true) { value = request.getParameter("x"); } else { value = "safe"; }'
+        folded, events = fold_java_constant_branches(source)
+        self.assertEqual(len(events), 1)
+        self.assertIn('request.getParameter("x")', folded)
+        self.assertNotIn('value = "safe"', folded)
+
+    def test_unknown_conditions_and_unbraced_branches_are_untouched(self):
+        for source in ('if (flag) { value = "x"; }', 'if (false) value = "x";'):
+            self.assertEqual(fold_java_constant_branches(source), (source, []))
+
+    def test_ignores_if_text_in_comments_and_string_literals(self):
+        source = '// if (false) { hidden(); }\nString s = "if (false) { hidden(); }";'
+        self.assertEqual(fold_java_constant_branches(source), (source, []))
+
+    def test_evaluates_only_literal_boolean_and_numeric_comparisons(self):
+        self.assertIs(evaluate_java_constant_condition('(5 == 5)'), True)
+        self.assertIs(evaluate_java_constant_condition('5 != 5'), False)
+        self.assertIs(evaluate_java_constant_condition('flag == 5'), None)
+
+    def test_annotates_single_literal_assignment_after_dead_branch_folding(self):
+        source = '''class Demo {
+    private void run() {
+        String data;
+        if (false) { data = getInput(); } else { data = "guest"; }
+        statement.execute("SELECT " + data);
+    }
+}
+'''
+        folded, _ = fold_java_constant_branches(source)
+        annotated, count = annotate_java_method_constants(folded)
+        self.assertEqual(count, 1)
+        self.assertIn('static-flow: data is constant "guest"', annotated)
+
+    def test_does_not_annotate_parameter_or_multiple_live_assignments(self):
+        parameter = 'class X { private void run(String data) { statement.execute(data); } }'
+        multiple = ('class X { private void run() { String data; data = "x"; '
+                    'data = getInput(); statement.execute(data); } }')
+        field = ('class X { private String data; private void run() { '
+                 'if (flag) { data = "x"; } statement.execute(data); } }')
+        self.assertEqual(annotate_java_method_constants(parameter), (parameter, 0))
+        self.assertEqual(annotate_java_method_constants(multiple), (multiple, 0))
+        self.assertEqual(annotate_java_method_constants(field), (field, 0))
 
 
 class SafeExampleIndexTests(unittest.TestCase):

@@ -649,3 +649,23 @@ This small integration pilot confirms the prefetch path runs and logs its fields
 ### Multilingual dev retrieval equivalence (2026-12-09)
 
 The same prefetch path was then compared on all 30 controlled dev files, covering C#, Go, Java, JavaScript, PHP, Python, and Ruby (30 chunks). Retrieval-only time was 6.337 seconds with cache disabled and 2.668 seconds with 512-entry prefetch (57.9% lower). The uncached path embedded 80 vectors; prefetch embedded 75 unique vectors and reused 85 cached/batch duplicate inputs. Selected examples, knowledge records, rankings, and full traces were exactly equal. This checks behavior across the currently supported language adapters, but remains a small controlled fixture set and is not a detection-quality benchmark.
+
+### Juliet Java constant-flow aid and full dev rerun (2026-12-09)
+
+The targeted failure analysis showed why literal-branch masking alone was insufficient: several Juliet files labelled safe contain SQL string concatenation, but the concatenated local `data` value is a trusted literal such as `"foo"`. Masking unreachable branches preserves this value but did not make the model stop reporting the syntactic concatenation as SQL injection. The scanner now conservatively masks only braced Java branches whose conditions are literal booleans or numeric/boolean literal comparisons. A flow note is added only when a declared method-local String/var has exactly one literal assignment, is not a parameter, and the same SQL sink statement references it. Unknown conditions, non-literal assignments, fields, method parameters, and multiple assignments receive no flow note. The source file is not changed; the prompt copy retains line breaks and original finding line numbers.
+
+The first targeted RAG-only run on 12 safe and 7 vulnerable cases tested branch masking without the flow annotation: it preserved 7/7 positives but left all 12 safe-file alarms (30 findings). Adding the flow note reduced the safe-file alarms to 11/12 while preserving 7/7 positives. The final conservative version emitted 24 findings on the same targets (down from 30) and retained the same 7/7 positive cases. A preliminary version was tightened before the final full run to exclude fields and require the variable to occur in the sink statement.
+
+The full RAG-only run used 282 cases across 47 template groups, with 141 safe and 141 vulnerable files. The prior baseline and new run match on all case IDs, expected labels, template groups, selected variants, source and generated hashes, dataset hash, split assignment hash, and config hash. No Juliet holdout or no-RAG scan was used. Results:
+
+| Metric | Previous RAG baseline | Constant-flow RAG | Change |
+|---|---:|---:|---:|
+| TP / finding FP / FN | 141 / 390 / 0 | 141 / 176 / 0 | TP/FN unchanged; 214 fewer finding-level FP |
+| Safe files with at least one FP | 141 / 141 | 120 / 141 | 21 fewer safe files alarmed; no new safe alarms |
+| Precision / recall / F1 | 0.2655 / 1.0000 / 0.4196 | 0.4448 / 1.0000 / 0.6157 | F1 +0.1961 |
+| Prompt tokens | 2,652,552 | 2,351,739 | 300,813 fewer |
+| Wall time | 4,085.0 s | 2,877.7 s | Observed decrease; not claimed as a controlled speedup |
+
+The final scanner folded 940 provably dead branch bodies and emitted 180 constant-flow annotations. The full run had 1,068 chunks, completed on the local GPU, and reported no errors. The baseline and candidate run used the same Qwen2.5-Coder 7B model, BGE-M3 index, config, data and split. Both runs are within the same synthetic Juliet development suite; this is evidence for the Java literal-constant false-positive gap, not proof of generalization to other repositories or languages. Safe-file FP remains high at 120/141, so the broader false-positive problem is not solved. The heldout split remains untouched.
+
+Local JSON reports and retrieval traces remain under ignored `reports/` and are not included in Git or `rag.zip`. Unit coverage checks literal folding, line preservation, comment/string handling, unknown conditions, and safe constant-flow eligibility; the complete repository test suite is checked separately before packaging.

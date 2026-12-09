@@ -65,3 +65,15 @@ python scripts/compare_juliet_reports.py \
 - RAG: TP/FP/FN `141/390/0`, precision `0.2655`, recall `1.0`, F1 `0.4196`, 141/141 safe dosyada FP, 4,085.0 sn (retrieval 49.5 sn; LLM 4,032.6 sn), 2,652,552 prompt tokenı, 2,214,775 context karakteri.
 - Eşleşmiş fark: TP/FN ve safe-file FP aynı; FP `-8`, F1 `+0.0049`. Toplam süre RAG'da yaklaşık `%8` daha uzun. Sonuç küçük metrik farkıdır; safe dosyalardaki yaygın yanlış alarm sorununu çözmedi.
 - Her iki raporda 282 dosya, 47 template grubu, aynı data/config/manifest hash'leri ve boş errors listesi var. Ham raporlar `.gitignore` kapsamındaki `reports/` altında tutulur, Git/ZIP'e girmez.
+- [x] Root-cause the 12 targeted safe-file alarms: the SQL string was concatenated, but its local value was assigned a trusted literal; masking dead branches alone did not change model decisions.
+- [x] Implement conservative Java literal-branch masking plus a method-local constant-flow annotation. Preserve newline count and finding line positions; leave unknown conditions and non-constant or multiply assigned values unchanged.
+- [x] Run focused unit tests for literal conditions, comments and strings, line preservation, unknown paths, and constant-flow eligibility (7 tests passed).
+- [x] Run the targeted RAG check on 12 safe and 7 positive cases. Branch-only candidate: 7/7 TP retained, 12/12 safe alarms remained. Final constant-flow candidate: 7/7 TP retained, safe alarms 12/12 → 11/12 and findings 30 → 24.
+- [x] Since the targeted candidate improved without losing a positive case, run a full 282-case RAG-only Juliet dev validation. After tightening annotation eligibility to declared local values used by the sink statement, rerun the full scan on that final code; do not run no-RAG and do not use holdout.
+- [x] Verify the previous and new manifests match on every case ID, label, template group, variant, source member, and source/generated hash; dataset, split assignment, and config hashes also match.
+- [x] Record full results in `RAG_IMPROVEMENT_REPORT.md` and `WORK_LOG.md`; keep benchmark traces/reports ignored and out of the delivery archive.
+- [x] Rebuild and validate `rag.zip` after the implementation and documentation changes.
+
+### Completed result
+
+The previous RAG baseline was TP/FP/FN `141/390/0`, F1 `0.4196`, and 141/141 safe-file alarms. The final constant-flow RAG candidate was `141/176/0`, F1 `0.6157`, and 120/141 safe-file alarms. It preserved all 141 positive files, removed 21 safe-file alarms, and introduced no new safe-file alarms. The scanner folded 940 literal dead branches and added 180 constant-flow notes. This is a Java/Juliet dev-set improvement only; 120 safe files still alarm and the holdout remains untouched. The final RAG run took 2,877.7 seconds with no errors.

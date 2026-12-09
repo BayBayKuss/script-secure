@@ -18,6 +18,7 @@ from .config import resolve
 from .cwe_groups import same_family
 from .hints import Hint, find_hints
 from .languages import detect_language
+from .java_reachability import annotate_java_method_constants, fold_java_constant_branches
 from .ollama_client import OllamaClient, OllamaError
 from .retriever import RetrievedContext, Retriever
 
@@ -34,6 +35,8 @@ class Job:
     numbered: str
     hints: list[Hint]
     context: RetrievedContext | None = None
+    constant_branches_folded: int = 0
+    static_flow_annotations: int = 0
 
 
 @dataclass
@@ -56,6 +59,8 @@ class ScanResult:
     truncated_chunks: int = 0
     errors: list[str] = field(default_factory=list)
     chunk_stats: list[dict] = field(default_factory=list)
+    constant_branches_folded: int = 0
+    static_flow_annotations: int = 0
 
     def to_dict(self) -> dict:
         data = {k: v for k, v in self.__dict__.items() if k != "findings"}
@@ -100,19 +105,26 @@ def build_jobs(paths: list[Path], base: Path, scan_cfg: dict) -> tuple[list[str]
     files, jobs = [], []
     for path in paths:
         text = path.read_text(encoding="utf-8", errors="replace")
+        language = detect_language(path)
+        fold_events = []
+        flow_annotations = 0
+        if language == "java":
+            text, fold_events = fold_java_constant_branches(text)
+            text, flow_annotations = annotate_java_method_constants(text)
         lines = text.splitlines()
         if not any(line.strip() for line in lines):
             continue
         rel = path.relative_to(base).as_posix() if path != base else path.name
         files.append(rel)
-        language = detect_language(path)
         header = header_lines(lines)
-        for start, end in chunk_spans(lines, scan_cfg["max_chunk_lines"], scan_cfg["chunk_overlap"]):
+        for job_index, (start, end) in enumerate(chunk_spans(lines, scan_cfg["max_chunk_lines"], scan_cfg["chunk_overlap"])):
             body = [(n, lines[n - 1]) for n in range(start, end + 1)]
             context_header = [h for h in header if h[0] < start] if start > 1 else []
             code = "\n".join(lines[start - 1:end])
             jobs.append(Job(path, rel, language, start, end, len(lines), lines,
-                            number_lines(context_header + body), find_hints(code, language, start)))
+                            number_lines(context_header + body), find_hints(code, language, start),
+                            constant_branches_folded=len(fold_events) if job_index == 0 else 0,
+                            static_flow_annotations=flow_annotations if job_index == 0 else 0))
     return files, jobs
 
 
@@ -147,6 +159,8 @@ class Scanner:
         paths = [p.resolve() for p in files] if files is not None else discover_files(target, self.cfg["scan"])
         result.files, jobs = build_jobs(paths, base, self.cfg["scan"])
         result.chunks = len(jobs)
+        result.constant_branches_folded = sum(job.constant_branches_folded for job in jobs)
+        result.static_flow_annotations = sum(job.static_flow_annotations for job in jobs)
         if not jobs:
             self.console.print("[yellow]no supported source files found[/]")
             return result
