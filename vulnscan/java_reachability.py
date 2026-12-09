@@ -218,6 +218,9 @@ _SQL_CALL = re.compile(
     r"\b(?P<receiver>[A-Za-z_$][\w$]*)\s*\.\s*"
     r"(?P<name>prepareStatement|execute(?:Query|Update|Batch)?|addBatch)\s*\("
 )
+_SQL_SINK_NAME = re.compile(
+    r"\b(?:prepareStatement|prepareCall|execute(?:LargeUpdate|LargeBatch|Query|Update|Batch)?|addBatch)\s*\("
+)
 _CONSTANT_ARRAY_LOOKUP = re.compile(
     r'\(\s*"(?:\\.|[^"\\])*"\s*\.\s*split\s*\(\s*'
     r'"(?:\\.|[^"\\])*"\s*\)\s*\)\s*\[\s*[A-Za-z_$][\w$]*\s*\]'
@@ -264,10 +267,13 @@ def find_statically_safe_java_sql_methods(source: str) -> list[tuple[int, int]]:
         body_mask = mask[opening + 1:closing]
         body_source = source[opening + 1:closing]
         calls = list(_SQL_CALL.finditer(body_mask))
-        if not calls:
+        sink_names = list(_SQL_SINK_NAME.finditer(body_mask))
+        # If any likely SQL sink has an expression receiver or an API variant
+        # this recognizer does not model, the method is not safe to suppress.
+        if not calls or len(calls) != len(sink_names):
             continue
         prepared_statements: set[str] = set()
-        safe_batch_statements: set[str] = set()
+        safe_batch_statements: dict[str, int] = {}
         safe = True
         for call in calls:
             call_open = _skip_space(body_mask, call.end() - 1)
@@ -295,9 +301,14 @@ def find_statically_safe_java_sql_methods(source: str) -> list[tuple[int, int]]:
                     safe = False
                     break
                 if name == "addBatch":
-                    safe_batch_statements.add(receiver)
-            elif (receiver not in prepared_statements
-                  and not (name == "executeBatch" and receiver in safe_batch_statements)):
+                    safe_batch_statements.setdefault(receiver, call.end())
+            elif name == "executeBatch" and receiver in safe_batch_statements:
+                start = safe_batch_statements[receiver]
+                if any(match.group(1) == receiver
+                       for match in _ASSIGNMENT.finditer(body_mask, start, call.start())):
+                    safe = False
+                    break
+            elif receiver not in prepared_statements:
                 safe = False
                 break
         # A PreparedStatement variable must not be reassigned through an alias

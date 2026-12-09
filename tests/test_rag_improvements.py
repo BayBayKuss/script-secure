@@ -74,6 +74,28 @@ class JavaConstantBranchTests(unittest.TestCase):
         self.assertEqual(len(find_statically_safe_java_sql_methods(safe)), 1)
         self.assertEqual(find_statically_safe_java_sql_methods(unsafe), [])
 
+    def test_static_sql_proof_rejects_unknown_or_chained_sql_sinks(self):
+        source = '''class Demo {
+    private void run(Statement statement, Connection connection, String input) throws Exception {
+        statement.executeQuery("SELECT 1");
+        connection.createStatement().executeQuery(input);
+        statement.executeLargeUpdate(input);
+    }
+}
+'''
+        self.assertEqual(find_statically_safe_java_sql_methods(source), [])
+
+    def test_static_sql_proof_rejects_batch_receiver_reassignment(self):
+        source = '''class Demo {
+    private void run(Statement statement, Statement other) throws Exception {
+        statement.addBatch("INSERT INTO users VALUES ('guest')");
+        statement = other;
+        statement.executeBatch();
+    }
+}
+'''
+        self.assertEqual(find_statically_safe_java_sql_methods(source), [])
+
     def test_masks_unreachable_user_input_assignment_and_preserves_line_numbers(self):
         source = '''class Demo {
     String name;
