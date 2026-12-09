@@ -17,11 +17,9 @@ Amaç: Aynı Juliet CWE-89 geliştirme vakalarında no-RAG ve mevcut RAG koşull
 - [x] Önceki yarım benchmark'ın durduğu doğrulandı; aynı anda ikinci benchmark çalışmıyor.
 - [x] Kullanıcı `sudo systemctl restart ollama` çalıştırdı.
 - [x] Kısa model isteği `OK` döndürdü; ancak Ollama GPU'yu kullanmadığı için bu GPU geçişini sağlamadı.
-- [ ] Tam Ubuntu sistemini yeniden başlat: `sudo reboot`. Bu adımda açık işlerini kaydet; servis restart'ı CUDA'yı düzeltmedi.
-- [ ] Sistem açıldıktan sonra modeli kısa bir istekle yükle: `ollama run qwen2.5-coder:7b "Yalnızca OK yaz."`.
-- [ ] `ollama ps` ile modelin tam GPU'da çalıştığını doğrula. `CPU/GPU` karışık görünüyorsa veya CPU gösteriyorsa benchmark'a geçme.
-- [ ] `nvidia-smi` çıktısında model çalışırken GPU belleği/kullanımının arttığını doğrula.
-- [ ] Ollama günlüklerinde `CUDA error`, `failed to initialize CUDA`, `runner terminated` veya model isteğinde HTTP 500 olmadığını doğrula.
+- [x] Ubuntu yeniden başlatıldı; kısa `qwen2.5-coder:7b` isteği `OK` döndürdü.
+- [x] `ollama ps` modelin `100% GPU` kullandığını doğruladı (Qwen, context 8192).
+- [x] `nvidia-smi` model çalışırken yaklaşık 4.8 GiB GPU belleği kullanımını doğruladı. Benchmark sırasında da Qwen GPU'da çalıştı; CUDA/HTTP hatası veya rapor `errors` alanında hata yok.
 
 **GPU geçiş kapısı:** `ollama ps` GPU'yu doğrulamıyor veya CUDA hatası sürüyorsa burada dur. Uzun CPU/GPU karışık koşuyu başlatma; servis/GPU sorunu giderilip kısa istek tekrar doğrulanmalı.
 
@@ -37,14 +35,14 @@ python scripts/benchmark_juliet_java.py \
   --output-dir reports
 ```
 
-- [ ] Başlangıç envanterinde `generated_cases=282`, `groups_in_selected_split=47` ve aynı manifestte `141 vulnerable / 141 safe` olduğunu doğrula.
-- [ ] Çalışma sırasında GPU kullanımını ve benchmark sürecini izle; model koşarken CPU-only veya CUDA hata durumuna düşerse durdur ve sonuç raporu varmış gibi değerlendirme.
-- [ ] No-RAG ve RAG raporlarının ikisinin de tamamlanmasını bekle. Yalnız biri biterse karşılaştırma tamamlanmış sayılmaz.
-- [ ] İki raporda model, dataset SHA, `manifest_sha256`, split, config hash ve errors alanlarını kontrol et. Aynı run içindeki iki koşul aynı manifest/config/model kullanmalı; `errors` sıfır olmalı.
+- [x] Başlangıç envanteri: `generated_cases=282`, `groups_in_selected_split=47`, `141 vulnerable / 141 safe`.
+- [x] Benchmark sırasında GPU ve süreç izlendi; koşu tamamlandı, iki rapor da yazıldı.
+- [x] No-RAG ve RAG raporlarının ikisi de tam; her ikisinde `errors=[]`.
+- [x] Model, embedding modeli, dataset SHA, manifest SHA, split assignment SHA, split, config SHA ve dosya sayısı eşleşti.
 
 ## C. Sonuçları karşılaştır ve kararı kaydet
 
-- [ ] Tamamlanan aynı-run raporlarını çift olarak doğrula ve grup bazında özet çıkar:
+- [x] Tamamlanan aynı-run raporlarını çift olarak doğrula ve grup bazında özet çıkar:
 
 ```bash
 python scripts/compare_juliet_reports.py \
@@ -53,19 +51,17 @@ python scripts/compare_juliet_reports.py \
 ```
 
   Araç; koşul adlarını, model/dataset/manifest/config hash eşleşmesini, case ID ve template gruplarını, errors alanlarını doğrular; global ve template-grup TP/FP/FN/safe-file-FP farklarıyla değişen vakaları JSON verir.
-- [ ] TP, FP, FN, precision, recall, F1, safe-file FP, süre, prompt tokenı ve context karakterlerini yan yana çıkar.
-- [ ] Yalnız toplam skora bakma: 47 template grubunun her birinde hangi kararların değiştiğini ve hata türlerini incele.
-- [ ] Bu Juliet koşusunu aynı sentetik veri ailesindeki bir geliştirme ölçümü olarak raporla. 282 dosyayı 282 bağımsız proje veya yeni dış doğrulama diye sunma.
-- [ ] Önceki 94-vaka Juliet dev sonucu ile birlikte yorumla. Juliet holdout'u tuning amacıyla kullanma.
-- [ ] Ölçüm sonucu ne olursa olsun bu koşudan sonra retrieval default'unu otomatik değiştirme. RAG kalitesi için karar değişikliği gösteren vakalar, insan etiketi veya başka bağımsız kanıtla incelenmeli.
-- [ ] Tarih, komut, model, GPU durumu, manifest/config hash'leri, iki rapor yolu, metrikler, hata/uyarılar ve sınırlamaları `WORK_LOG.md`'ye ekle.
+- [x] TP, FP, FN, precision, recall, F1, safe-file FP, süre, prompt tokenı ve context karakterleri karşılaştırıldı.
+- [x] 47 template grubu incelendi: metrikler 6 grupta değişti (5 grupta FP azaldı, 1 grupta bir FP arttı; net -8); diğer 41 grubun TP/FP/FN/safe-file-FP değerleri aynı. 58 vakada bulgu imzası değişti; bunun 46'sında FP/FN/TP vaka sayısı aynı kalıp satır/kod imzası farklıydı.
+- [x] Sonuç aynı sentetik Juliet ailesinde geliştirme ölçümü olarak yorumlandı; 282 dosya bağımsız proje sayılmadı. Önceki 94-vaka dev ölçümü ve Juliet holdout sınırı çalışma kaydında belirtildi.
+- [x] Juliet holdout tuning için kullanılmadı; retrieval default'u değiştirilmedi.
+- [x] Tarih, komut, model/GPU gözlemi, hash'ler, rapor yolları, metrikler ve sınırlamalar `WORK_LOG.md`'ye eklendi.
 
-## Mevcut durum
+## Tamamlanan koşu
 
-- [x] 282 vakalık `dev`, `per-group=3` manifesti hazırlandı; 47 grup ve 141/141 dengeli etiket doğrulandı. Bu manifest yerel ve ignored `reports/` altındadır.
-- [x] İlk büyük koşu kullanıcı duraklatmasıyla 424/1074 parçadayken kesildi; ikinci koşu CUDA hatasıyla 1/1074 parçadayken durduruldu. İkisinde de geçerli metrik raporu oluşmadı.
-- [ ] Ollama GPU offload'ını düzelt ve doğrula. **Güncel bulgu:** Kullanıcı `sudo systemctl restart ollama` sonrasında kısa istekte `OK` aldı, ancak `ollama ps` `100% CPU`, `nvidia-smi` 15 MiB model GPU belleği gösteriyor. Yeni Ollama günlüğünde CUDA discovery runner'ı çöktüğü için `GPULayers=[]` ve CPU fallback var; eski runner için Xid 31 kaydı duruyor. Servis restart yeterli olmadı.
-- [ ] Aynı koşuyu no-RAG + RAG birlikte tamamla.
-- [ ] Tam raporları analiz et ve çalışma kaydına ekle.
-
-**Kullanıcı terminalinde gereken adım:** Açık işleri kaydedip Ubuntu'yu `sudo reboot` ile yeniden başlat. Sistem açılınca kısa Qwen isteği ve `ollama ps`/`nvidia-smi` kontrollerini tekrarla. Hâlâ CPU fallback varsa benchmark'ı başlatma; GPU sürücüsü/Ollama CUDA teşhisini sürdür.
+- Run: `juliet_java_cwe89_dev_3pergroup_20261209-141121`; model `qwen2.5-coder:7b`, embedding `bge-m3:latest`.
+- Manifest SHA-256: `04a9bef0bc0f0d4311018e87caccb508b79cb6c61c150e8942533bc24705b6fd`; config SHA-256: `779eafb929a028c55989070d9425d76a84f1e9108a4065ab61cbd6169af8a921`.
+- No-RAG: TP/FP/FN `141/398/0`, precision `0.2616`, recall `1.0`, F1 `0.4147`, 141/141 safe dosyada FP, 3,783.7 sn, 2,207,005 prompt tokenı, context `0` karakter.
+- RAG: TP/FP/FN `141/390/0`, precision `0.2655`, recall `1.0`, F1 `0.4196`, 141/141 safe dosyada FP, 4,085.0 sn (retrieval 49.5 sn; LLM 4,032.6 sn), 2,652,552 prompt tokenı, 2,214,775 context karakteri.
+- Eşleşmiş fark: TP/FN ve safe-file FP aynı; FP `-8`, F1 `+0.0049`. Toplam süre RAG'da yaklaşık `%8` daha uzun. Sonuç küçük metrik farkıdır; safe dosyalardaki yaygın yanlış alarm sorununu çözmedi.
+- Her iki raporda 282 dosya, 47 template grubu, aynı data/config/manifest hash'leri ve boş errors listesi var. Ham raporlar `.gitignore` kapsamındaki `reports/` altında tutulur, Git/ZIP'e girmez.
