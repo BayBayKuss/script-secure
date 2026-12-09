@@ -6,6 +6,7 @@ third-party corpus snippets. Commit only the compact, code-free judgement annota
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from collections import defaultdict
@@ -185,6 +186,7 @@ def code_free_sheet(rows: list[dict]) -> list[dict]:
             })
         sheet.append({
             "query_id": row["query_id"],
+            "query_code_sha256": hashlib.sha256(row["query_code"].encode("utf-8")).hexdigest(),
             "query_language": row["query_language"],
             "query_cwe": row["query_cwe"],
             "expected_kind": row["expected_kind"],
@@ -195,6 +197,61 @@ def code_free_sheet(rows: list[dict]) -> list[dict]:
     return sheet
 
 
+def _has_annotations(sheet: list[dict]) -> bool:
+    for row in sheet:
+        if row.get("review_status") not in (None, "pending") or row.get("reviewer_note"):
+            return True
+        for candidate in row.get("candidates", []):
+            if (candidate.get("adjudicated_mechanism_relevance") is not None
+                    or candidate.get("adjudicated_kind_match") is not None
+                    or candidate.get("reviewer_note")):
+                return True
+            for review in candidate.get("reviews", {}).values():
+                if (review.get("mechanism_relevance") is not None
+                        or review.get("kind_match") is not None or review.get("note")):
+                    return True
+    return False
+
+
+def _merge_existing_sheet(existing: list[dict], fresh: list[dict]) -> tuple[list[dict], int]:
+    """Preserve annotations only when the exact query and candidate code packet matches."""
+    old_rows = {row.get("query_id"): row for row in existing}
+    new_rows = {row.get("query_id"): row for row in fresh}
+    if len(old_rows) != len(existing) or old_rows.keys() != new_rows.keys():
+        raise ValueError("existing judgement sheet belongs to a different query packet; choose new output paths")
+    preserved = 0
+    for query_id, new_row in new_rows.items():
+        old_row = old_rows[query_id]
+        if old_row.get("query_code_sha256") != new_row.get("query_code_sha256"):
+            raise ValueError(f"query code changed for {query_id}; existing labels were not overwritten")
+        old_candidates = {c.get("candidate_id"): c for c in old_row.get("candidates", [])}
+        new_candidates = {c.get("candidate_id"): c for c in new_row.get("candidates", [])}
+        if len(old_candidates) != len(old_row.get("candidates", [])) or old_candidates.keys() != new_candidates.keys():
+            raise ValueError(f"candidate pool changed for {query_id}; existing labels were not overwritten")
+        for candidate_id, new_candidate in new_candidates.items():
+            old_candidate = old_candidates[candidate_id]
+            if old_candidate.get("normalized_code_sha256") != new_candidate.get("normalized_code_sha256"):
+                raise ValueError(f"candidate code changed for {candidate_id}; existing labels were not overwritten")
+            for reviewer in ("reviewer_1", "reviewer_2"):
+                old_review = old_candidate.get("reviews", {}).get(reviewer, {})
+                new_review = new_candidate["reviews"][reviewer]
+                for key in ("mechanism_relevance", "kind_match", "note"):
+                    value = old_review.get(key)
+                    if value is not None and value != "":
+                        new_review[key] = value
+                        preserved += 1
+            for key in ("adjudicated_mechanism_relevance", "adjudicated_kind_match", "reviewer_note"):
+                value = old_candidate.get(key)
+                if value is not None and value != "":
+                    new_candidate[key] = value
+                    preserved += 1
+        new_row["review_status"] = old_row.get("review_status", "pending")
+        if old_row.get("reviewer_note"):
+            new_row["reviewer_note"] = old_row["reviewer_note"]
+            preserved += 1
+    return fresh, preserved
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="config TOML path")
@@ -202,18 +259,33 @@ def main() -> int:
     parser.add_argument("--sheet-output", default="reports/retrieval_judgements_dev_sheet.jsonl",
                         help="code-free rating sheet; keep local until reviewed")
     parser.add_argument("--top-k", type=int, default=5)
+    parser.add_argument("--force-overwrite", action="store_true",
+                        help="allow replacing an existing incompatible judgement sheet; this discards its labels")
     args = parser.parse_args()
+    if resolve(args.output) == resolve(args.sheet_output):
+        raise SystemExit("--output and --sheet-output must be different paths")
     rows = prepare(load_config(args.config), top_k=args.top_k)
     output = resolve(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
     sheet_path = resolve(args.sheet_output)
     sheet_path.parent.mkdir(parents=True, exist_ok=True)
     sheet = code_free_sheet(rows)
+    preserved = 0
+    if sheet_path.exists():
+        existing = [json.loads(line) for line in sheet_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        try:
+            sheet, preserved = _merge_existing_sheet(existing, sheet)
+        except ValueError:
+            annotated = _has_annotations(existing)
+            if annotated and not args.force_overwrite:
+                raise
+            print("existing sheet packet changed; " + ("discarding annotations because --force-overwrite was set"
+                  if annotated else "replacing the unannotated sheet"))
+    output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
     sheet_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in sheet), encoding="utf-8")
     candidate_count = sum(len(row["candidates"]) for row in rows)
     print(f"wrote {len(rows)} queries and {candidate_count} candidates to {output}")
-    print(f"wrote code-free annotation sheet to {sheet_path}; labels remain pending")
+    print(f"wrote code-free annotation sheet to {sheet_path}; preserved {preserved} non-empty annotation fields")
     return 0
 
 

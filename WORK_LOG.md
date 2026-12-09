@@ -391,3 +391,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Found that retrieval review UI imports replaced both reviewer objects wholesale, allowing blank ratings in an imported export to erase existing local ratings. Its storage key also used only row count, so a different 50-query packet could load a stale draft.
 - UI now hashes canonical packet content into the localStorage namespace, validates query/candidate IDs before reusing a draft, and migrates the legacy draft only when the full ordered ID structure matches. Import rejects packet mismatches and merges only non-empty reviewer fields/notes and adjudicated values.
 - The current on-disk 50-query worksheet still has 0 rated candidates. Existing browser drafts are not deleted; browser behavior itself was not manually tested. This fixes annotation workflow reliability but does not complete human relevance review or establish a RAG quality gain.
+
+
+## 2026-12-09 — Judgement sheet regeneration safeguards
+
+- `prepare_retrieval_judgements.py` now fingerprints query code and verifies the full query/candidate ID set plus candidate-code hashes before preserving reviewer labels during regeneration.
+- Same-packet regeneration carries reviewer ratings, notes and adjudication fields forward. A changed packet with existing annotations fails before either preview or sheet is overwritten; an explicit `--force-overwrite` is required to discard labels. Old unannotated sheets can be regenerated, and preview/sheet paths cannot alias.
+- Static compilation and diff checks passed. No retrieval scores or human labels changed; the current sheet remains a zero-rating pilot. Test suite/browser interaction was not run.

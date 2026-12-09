@@ -599,3 +599,8 @@ The retrieval implementation and isolated benchmark are a completed diagnostic s
 ### Retrieval review draft and import integrity (2026-12-09)
 
 The local retrieval review UI now derives its browser storage namespace from a SHA-256 digest of the exact review packet. A legacy draft is migrated only when query and candidate IDs match the current packet in order; changed packets cannot silently load a same-sized stale draft. JSONL import validates the complete query/candidate ID set, rejects a different packet, and merges only non-empty ratings/notes, so a reviewer export with blank fields cannot erase another reviewer's saved labels. Existing local drafts are retained; the currently exported 50-query sheet still has 0 rated candidates. This is an annotation-workflow integrity improvement, not a relevance result.
+
+
+### Judgement sheet regeneration safeguards (2026-12-09)
+
+`prepare_retrieval_judgements.py` previously rewrote both the code preview and code-free rating sheet without checking whether reviewers had entered labels. It now stores a query-code hash in each sheet row and validates the exact query IDs, candidate IDs, and candidate-code hashes before carrying annotations into a regenerated sheet. If the old sheet has annotations but the packet differs, the command stops before writing either output; `--force-overwrite` is required to discard those labels deliberately. Unannotated legacy sheets can be refreshed. Preview and sheet output paths must differ. This protects review work; it does not supply or score human labels.
