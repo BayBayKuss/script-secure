@@ -2,7 +2,7 @@
 
 ## Ders ve ekip bilgileri
 
-- Ders: Script Language
+- Ders: Script Language ve Secure Coding ortak projesi
 - Grup: 1
 - Üyeler:
   - 22118080085 — Muhammed Aksoy
