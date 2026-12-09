@@ -483,3 +483,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - **Plan güncellemesi:** `RAG_IMPROVEMENT_PLAN.md` içine dil × CWE tablosu ve veri toplama önceliği eklendi. Korpus adedi kalite metriği olarak yorumlanmıyor; insan retrieval etiketleri olmadan ranking/default ayarı değiştirilmiyor.
 - **Form durumu düzeltmesi:** Önceki hızlı JSON incelemesinde tüm alanları sayan kaba kontrol, nested `review` alanlarını boş olmasına rağmen hatalı biçimde “dolu” saymıştı. Doğru kontrol `assessment`, `source_to_sink`, iki context score, taxonomy ve notes alanlarını ayrı doğruluyor: her reviewer için 5 vaka, 0 tamamlanmış etiket. Paket hâlâ kör ve cevap anahtarı kullanılmadı.
 - **Doğrulama:** Sayılar takipli YAML ve yerel işlenmiş manifestten türetildi; `git diff --check` uygulanacak. Otomatik test çalıştırılmadı.
+
+### 2026-12-09 — 282 vakalık benchmark için çalışma kontrol listesi
+
+- **İş/karar:** Kullanıcının isteğiyle benchmark sürecini baştan sona izlenebilir bir TODO belgesine çevirdim. Büyük scan'i başlatmadan önce GPU doğrulamasını zorunlu kapı yaptım; koşu aynı manifest üzerinde no-RAG ve RAG olarak tanımlandı.
+- **Önceki deneme durumu:** 282 vaka / 47 Juliet template grubu için manifest hazırlandı (141 safe, 141 vulnerable). Önceki deneme 424/1074 scan parçasında durdurulmuştu. Son başlatılan tekrar ise Ollama günlüklerinde `CUDA error: unspecified launch failure`, `failed to initialize CUDA` ve 29 model katmanından yalnız 8'inin GPU'ya yerleştiğini gösterdi; bu yüzden 1/1074 parçada iptal edildi. Her iki denemede de tam benchmark sonuç raporu yok.
+- **Dosyalar:** `RAG_BENCHMARK_TODO.md`; arşiv güncel tracked dosyaları içerecek şekilde yeniden üretildi.
+- **Doğrulama:** Benchmark sürecinin artık çalışmadığı, todo adımlarının komut/config ile tutarlı olduğu, `git diff --check` ve ZIP bütünlüğü kontrol edilecek. Otomatik test çalıştırılmadı.
+- **Açık adım:** `sudo systemctl restart ollama` kullanıcı parolası istediği için servis yeniden başlatılamadı. Önce GPU offload doğrulanmalı; sonra tam iki koşullu benchmark başlatılmalı.
