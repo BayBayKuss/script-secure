@@ -18,7 +18,12 @@ from .config import resolve
 from .cwe_groups import same_family
 from .hints import Hint, find_hints
 from .languages import detect_language
-from .java_reachability import annotate_java_method_constants, fold_java_constant_branches
+from .java_reachability import (
+    annotate_java_method_constants,
+    fold_java_constant_branches,
+    find_statically_safe_java_sql_methods,
+    propagate_java_method_constants,
+)
 from .ollama_client import OllamaClient, OllamaError
 from .retriever import RetrievedContext, Retriever
 
@@ -37,6 +42,7 @@ class Job:
     context: RetrievedContext | None = None
     constant_branches_folded: int = 0
     static_flow_annotations: int = 0
+    statically_safe_sql_methods: list[tuple[int, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -61,6 +67,7 @@ class ScanResult:
     chunk_stats: list[dict] = field(default_factory=list)
     constant_branches_folded: int = 0
     static_flow_annotations: int = 0
+    statically_safe_sql_methods: int = 0
 
     def to_dict(self) -> dict:
         data = {k: v for k, v in self.__dict__.items() if k != "findings"}
@@ -95,6 +102,18 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
     return sorted(kept, key=lambda x: (x.file, x.line))
 
 
+def filter_statically_safe_java_sql_findings(findings: list[Finding], jobs: list[Job]) -> list[Finding]:
+    """Remove CWE-89 findings only inside methods with proven-safe SQL sinks."""
+    safe_ranges = {
+        job.rel: job.statically_safe_sql_methods
+        for job in jobs if job.language == "java" and job.statically_safe_sql_methods
+    }
+    return [finding for finding in findings
+            if not (finding.cwe == "CWE-89" and finding.file in safe_ranges
+                    and any(start <= finding.line <= end
+                            for start, end in safe_ranges[finding.file]))]
+
+
 def _load_cwe_names(cfg: dict) -> dict:
     path = resolve(cfg["data"]["processed_dir"]) / "cwe_names.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -108,9 +127,12 @@ def build_jobs(paths: list[Path], base: Path, scan_cfg: dict) -> tuple[list[str]
         language = detect_language(path)
         fold_events = []
         flow_annotations = 0
+        safe_sql_methods = []
         if language == "java":
             text, fold_events = fold_java_constant_branches(text)
             text, flow_annotations = annotate_java_method_constants(text)
+            proof_source, _ = propagate_java_method_constants(text)
+            safe_sql_methods = find_statically_safe_java_sql_methods(proof_source)
         lines = text.splitlines()
         if not any(line.strip() for line in lines):
             continue
@@ -124,7 +146,8 @@ def build_jobs(paths: list[Path], base: Path, scan_cfg: dict) -> tuple[list[str]
             jobs.append(Job(path, rel, language, start, end, len(lines), lines,
                             number_lines(context_header + body), find_hints(code, language, start),
                             constant_branches_folded=len(fold_events) if job_index == 0 else 0,
-                            static_flow_annotations=flow_annotations if job_index == 0 else 0))
+                            static_flow_annotations=flow_annotations if job_index == 0 else 0,
+                            statically_safe_sql_methods=safe_sql_methods if job_index == 0 else []))
     return files, jobs
 
 
@@ -161,6 +184,7 @@ class Scanner:
         result.chunks = len(jobs)
         result.constant_branches_folded = sum(job.constant_branches_folded for job in jobs)
         result.static_flow_annotations = sum(job.static_flow_annotations for job in jobs)
+        result.statically_safe_sql_methods = sum(len(job.statically_safe_sql_methods) for job in jobs)
         if not jobs:
             self.console.print("[yellow]no supported source files found[/]")
             return result
@@ -222,6 +246,7 @@ class Scanner:
         if self.retriever:
             result.retrieval_embedding_cache = self.retriever.embedding_cache_summary()
 
+        raw = filter_statically_safe_java_sql_findings(raw, jobs)
         result.findings = dedupe(raw)
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")

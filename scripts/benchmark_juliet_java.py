@@ -445,6 +445,7 @@ def main() -> int:
             "truncated_chunks": scan.truncated_chunks, "errors": scan.errors,
             "constant_branches_folded": scan.constant_branches_folded,
             "static_flow_annotations": scan.static_flow_annotations,
+            "statically_safe_sql_methods": scan.statically_safe_sql_methods,
             "manifest": str(manifest_path), "retrieval_trace": str(trace_path) if trace_path else None,
             "metrics": metrics,
         }

@@ -210,9 +210,208 @@ _METHOD = re.compile(
     r"[\w$.,<>\[\]?]+\s+[A-Za-z_$][\w$]*\s*\([^;{}]*\)\s*"
     r"(?:throws\s+[^{}]+)?\{"
 )
-_ASSIGNMENT = re.compile(r"\b([A-Za-z_$][\w$]*)\s*=(?!=)")
+_ASSIGNMENT = re.compile(r"\b([A-Za-z_$][\w$]*)(?:\s*\[\s*\])?\s*=(?!=)")
 _STRING_LITERAL = re.compile(r'\s*("(?:\\.|[^"\\])*"\s*;)')
 _SINK = re.compile(r"\b(?:execute(?:Query|Update|Batch)?|addBatch|prepareStatement)\s*\(")
+_SPLIT_LITERAL = re.compile(r'\s*([A-Za-z_$][\w$]*)\s*\.split\s*\(\s*("(?:\\.|[^"\\])*")\s*\)\s*;')
+_SQL_CALL = re.compile(
+    r"\b(?P<receiver>[A-Za-z_$][\w$]*)\s*\.\s*"
+    r"(?P<name>prepareStatement|execute(?:Query|Update|Batch)?|addBatch)\s*\("
+)
+_CONSTANT_ARRAY_LOOKUP = re.compile(
+    r'\(\s*"(?:\\.|[^"\\])*"\s*\.\s*split\s*\(\s*'
+    r'"(?:\\.|[^"\\])*"\s*\)\s*\)\s*\[\s*[A-Za-z_$][\w$]*\s*\]'
+)
+
+
+def _first_argument(arguments: str) -> str:
+    mask = _code_mask(arguments)
+    depth = 0
+    for index, char in enumerate(mask):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            return arguments[:index]
+    return arguments
+
+
+def _is_constant_sql_expression(expression: str) -> bool:
+    """Recognize a Java SQL argument made only from string literals and +."""
+    mask = list(_code_mask(expression))
+    for match in _CONSTANT_ARRAY_LOOKUP.finditer(expression):
+        for index in range(match.start(), match.end()):
+            mask[index] = " "
+    return re.fullmatch(r"[\s()+]*", "".join(mask)) is not None
+
+
+def find_statically_safe_java_sql_methods(source: str) -> list[tuple[int, int]]:
+    """Find methods whose SQL sinks are provably constant or parameterized.
+
+    This supports a narrow post-analysis CWE-89 false-positive filter. A method
+    is returned only when it has at least one recognized SQL call and every
+    call is proven safe; any dynamic SQL expression makes the whole method
+    ineligible.
+    """
+    mask = _code_mask(source)
+    safe_ranges = []
+    for method in _METHOD.finditer(mask):
+        opening = method.end() - 1
+        closing = _matching(mask, opening, "{", "}")
+        if closing is None:
+            continue
+        body_mask = mask[opening + 1:closing]
+        body_source = source[opening + 1:closing]
+        calls = list(_SQL_CALL.finditer(body_mask))
+        if not calls:
+            continue
+        prepared_statements: set[str] = set()
+        safe_batch_statements: set[str] = set()
+        safe = True
+        for call in calls:
+            call_open = _skip_space(body_mask, call.end() - 1)
+            call_close = _matching(body_mask, call_open, "(", ")")
+            if call_close is None:
+                safe = False
+                break
+            name = call.group("name")
+            receiver = call.group("receiver")
+            arguments = body_source[call_open + 1:call_close]
+            first_arg = _first_argument(arguments).strip()
+            if name == "prepareStatement":
+                if not _is_constant_sql_expression(first_arg):
+                    safe = False
+                    break
+                prefix = body_mask[:call.start()]
+                assignment = re.search(r"([A-Za-z_$][\w$]*)\s*=\s*$", prefix)
+                if assignment:
+                    prepared_statements.add(assignment.group(1))
+                else:
+                    safe = False
+                    break
+            elif first_arg:
+                if not _is_constant_sql_expression(first_arg):
+                    safe = False
+                    break
+                if name == "addBatch":
+                    safe_batch_statements.add(receiver)
+            elif (receiver not in prepared_statements
+                  and not (name == "executeBatch" and receiver in safe_batch_statements)):
+                safe = False
+                break
+        # A PreparedStatement variable must not be reassigned through an alias
+        # or another expression after its safe construction. The lightweight
+        # recognizer cannot prove what that alias contains, so reject the
+        # method instead of accidentally treating the later execute as safe.
+        if safe and prepared_statements:
+            assignments = list(_ASSIGNMENT.finditer(body_mask))
+            for variable in prepared_statements:
+                variable_assignments = [match for match in assignments
+                                        if match.group(1) == variable]
+                safe_constructions = 0
+                for call in calls:
+                    if call.group("name") != "prepareStatement":
+                        continue
+                    prefix = body_mask[:call.start()]
+                    assignment = re.search(r"([A-Za-z_$][\w$]*)\s*=\s*$", prefix)
+                    if assignment and assignment.group(1) == variable:
+                        safe_constructions += 1
+                if len(variable_assignments) != safe_constructions:
+                    safe = False
+                    break
+        if safe:
+            start_line = source.count("\n", 0, method.start()) + 1
+            end_line = source.count("\n", 0, closing) + 1
+            safe_ranges.append((start_line, end_line))
+    return safe_ranges
+
+
+def propagate_java_method_constants(source: str) -> tuple[str, int]:
+    """Substitute proven local string constants into sink statements.
+
+    Also propagates a literal through String.split into a local String array,
+    which covers safe Juliet flows that build an array from a trusted constant.
+    Only source-copy text is rewritten; line breaks and original files are kept.
+    """
+    mask = _code_mask(source)
+    edits: list[tuple[int, int, str]] = []
+    for method in _METHOD.finditer(mask):
+        opening = method.end() - 1
+        closing = _matching(mask, opening, "{", "}")
+        if closing is None:
+            continue
+        method_mask = mask[opening + 1:closing]
+        method_source = source[opening + 1:closing]
+        declared_strings = set(re.findall(
+            r"\b(?:final\s+)?(?:java\.lang\.)?(?:String|var)\s+([A-Za-z_$][\w$]*)\b",
+            method_mask,
+        ))
+        declared_arrays = set(re.findall(
+            r"\bString\s+([A-Za-z_$][\w$]*)\s*\[\s*\]|"
+            r"\bString\s*\[\s*\]\s*([A-Za-z_$][\w$]*)\b",
+            method_mask,
+        ))
+        declared_arrays = {name for pair in declared_arrays for name in pair if name}
+        params_text = method.group(0)[method.group(0).find("(") + 1:method.group(0).rfind(")")]
+        parameters = set(re.findall(r"\b([A-Za-z_$][\w$]*)\s*(?:,|$)", params_text))
+
+        assignments: dict[str, list[tuple[int, str | None]]] = {}
+        for assignment in _ASSIGNMENT.finditer(method_mask):
+            name = assignment.group(1)
+            tail = method_source[assignment.end():]
+            literal = _STRING_LITERAL.match(tail)
+            assignments.setdefault(name, []).append((
+                assignment.start(1),
+                literal.group(1)[:-1].strip() if literal else None,
+            ))
+
+        constants = {
+            name: values[0][1]
+            for name, values in assignments.items()
+            if len(values) == 1 and values[0][1] is not None
+            and name in declared_strings and name not in parameters
+        }
+        arrays: dict[str, tuple[str, str]] = {}
+        for name, values in assignments.items():
+            if len(values) != 1 or name not in declared_arrays or name in parameters:
+                continue
+            assignment = next((m for m in _ASSIGNMENT.finditer(method_mask)
+                               if m.group(1) == name and m.start(1) == values[0][0]), None)
+            if assignment is None:
+                continue
+            split = _SPLIT_LITERAL.match(method_source[assignment.end():])
+            if split and split.group(1) in constants:
+                arrays[name] = (constants[split.group(1)], split.group(2))
+
+        for sink in _SINK.finditer(method_mask):
+            statement_end = method_mask.find(";", sink.start())
+            if statement_end < 0:
+                statement_end = len(method_mask)
+            statement_mask = method_mask[sink.start():statement_end]
+            absolute_start = opening + 1 + sink.start()
+            for name, literal in constants.items():
+                for ref in re.finditer(rf"\b{re.escape(name)}\b", statement_mask):
+                    start = absolute_start + ref.start()
+                    end = absolute_start + ref.end()
+                    edits.append((start, end, f"({literal})"))
+            for name, (literal, delimiter) in arrays.items():
+                pattern = re.compile(rf"\b{re.escape(name)}\s*\[\s*([^\]\n]+)\s*\]")
+                for ref in pattern.finditer(statement_mask):
+                    index = ref.group(1).strip()
+                    replacement = f"({literal}.split({delimiter}))[{index}]"
+                    start = absolute_start + ref.start()
+                    end = absolute_start + ref.end()
+                    edits.append((start, end, replacement))
+
+    if not edits:
+        return source, 0
+    out = source
+    unique_edits = sorted(set(edits), reverse=True)
+    for start, end, replacement in unique_edits:
+        out = out[:start] + replacement + out[end:]
+    assert out.count("\n") == source.count("\n")
+    return out, len(unique_edits)
 
 
 def annotate_java_method_constants(source: str) -> tuple[str, int]:

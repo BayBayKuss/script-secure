@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from vulnscan.evaluate import benchmark_provenance, select_split
 from vulnscan.ingest import example_doc
@@ -6,12 +7,73 @@ from vulnscan.markers import strip_markers
 from vulnscan.config import resolve
 from vulnscan.hints import Hint
 from vulnscan.retriever import Retriever
+from vulnscan.scanner import filter_statically_safe_java_sql_findings
 from vulnscan.java_reachability import (annotate_java_method_constants,
                                         evaluate_java_constant_condition,
-                                        fold_java_constant_branches)
+                                        find_statically_safe_java_sql_methods,
+                                        fold_java_constant_branches,
+                                        propagate_java_method_constants)
 
 
 class JavaConstantBranchTests(unittest.TestCase):
+    def test_static_sql_filter_is_line_file_and_cwe_scoped(self):
+        job = SimpleNamespace(language="java", rel="Example.java",
+                              statically_safe_sql_methods=[(10, 20)])
+        findings = [
+            SimpleNamespace(cwe="CWE-89", file="Example.java", line=15),
+            SimpleNamespace(cwe="CWE-89", file="Example.java", line=21),
+            SimpleNamespace(cwe="CWE-78", file="Example.java", line=15),
+            SimpleNamespace(cwe="CWE-89", file="Other.java", line=15),
+        ]
+        self.assertEqual(filter_statically_safe_java_sql_findings(findings, [job]), findings[1:])
+
+    def test_static_sql_proof_accepts_literal_and_parameterized_queries(self):
+        source = '''class Demo {
+    private void literal(Statement statement) throws Exception {
+        statement.executeQuery("SELECT * FROM users");
+    }
+    private void parameterized(Connection connection, String input) throws Exception {
+        PreparedStatement query = connection.prepareStatement("SELECT * FROM users WHERE name=?");
+        query.setString(1, input);
+        query.executeQuery();
+    }
+}
+'''
+        self.assertEqual(len(find_statically_safe_java_sql_methods(source)), 2)
+
+    def test_static_sql_proof_rejects_dynamic_sql_and_reassigned_statement(self):
+        source = '''class Demo {
+    private void dynamic(Statement statement, String input) throws Exception {
+        statement.executeQuery("SELECT * FROM users WHERE name='" + input);
+    }
+    private void reassigned(Connection connection, PreparedStatement query,
+                            String input) throws Exception {
+        query = connection.prepareStatement("SELECT * FROM users WHERE name=?");
+        query = input;
+        query.executeQuery();
+    }
+}
+'''
+        self.assertEqual(find_statically_safe_java_sql_methods(source), [])
+
+    def test_static_sql_proof_accepts_literal_batches_but_rejects_dynamic_batches(self):
+        safe = '''class Demo {
+    private void run(Statement statement) throws Exception {
+        statement.addBatch("INSERT INTO users VALUES ('guest')");
+        statement.executeBatch();
+    }
+}
+'''
+        unsafe = '''class Demo {
+    private void run(Statement statement, String input) throws Exception {
+        statement.addBatch("INSERT INTO users VALUES ('" + input);
+        statement.executeBatch();
+    }
+}
+'''
+        self.assertEqual(len(find_statically_safe_java_sql_methods(safe)), 1)
+        self.assertEqual(find_statically_safe_java_sql_methods(unsafe), [])
+
     def test_masks_unreachable_user_input_assignment_and_preserves_line_numbers(self):
         source = '''class Demo {
     String name;
@@ -77,6 +139,44 @@ class JavaConstantBranchTests(unittest.TestCase):
         self.assertEqual(annotate_java_method_constants(parameter), (parameter, 0))
         self.assertEqual(annotate_java_method_constants(multiple), (multiple, 0))
         self.assertEqual(annotate_java_method_constants(field), (field, 0))
+
+    def test_propagates_only_proven_string_literal_into_sink_statement(self):
+        source = '''class Demo {
+    private void run() {
+        String data;
+        if (false) { data = getInput(); } else { data = "guest"; }
+        statement.execute("SELECT * FROM users WHERE name='" + data + "'");
+    }
+}
+'''
+        folded, _ = fold_java_constant_branches(source)
+        propagated, count = propagate_java_method_constants(folded)
+        self.assertEqual(count, 1)
+        self.assertIn('+ ("guest") +', propagated)
+        self.assertNotIn("+ data +", propagated)
+        self.assertEqual(propagated.count("\\n"), source.count("\\n"))
+
+    def test_propagates_constant_through_split_array_into_sink(self):
+        source = '''class Demo {
+    private void run() {
+        String data = "alice-bob";
+        String names[] = data.split("-");
+        statement.addBatch("SELECT * FROM users WHERE name='" + names[i] + "'");
+    }
+}
+'''
+        propagated, count = propagate_java_method_constants(source)
+        self.assertEqual(count, 1)
+        self.assertIn('("alice-bob".split("-"))[i]', propagated)
+        self.assertNotIn('names[i]', propagated)
+        self.assertEqual(propagated.count("\\n"), source.count("\\n"))
+
+    def test_does_not_propagate_unknown_sources_or_method_parameters(self):
+        parameter = 'class Demo { private void run(String data) { statement.execute(data); } }'
+        unknown = ('class Demo { private void run() { String data = getInput(); '
+                   'statement.execute("SELECT " + data); } }')
+        self.assertEqual(propagate_java_method_constants(parameter), (parameter, 0))
+        self.assertEqual(propagate_java_method_constants(unknown), (unknown, 0))
 
 
 class SafeExampleIndexTests(unittest.TestCase):
