@@ -306,3 +306,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - no-RAG 158/165/42, F1 0,6042, safe-file FP 142/200; RAG 162/159/38, F1 0,6219, safe-file FP 147/200. F1 +0,0177 ve TP +4 olurken güvenli dosya yanlış alarmı +5 oldu. CWE-89'da 3 ek TP ve 5 safe-file FP artışı; diğer hücrelerin çoğu sabit kaldı.
 - Dokuz dosyanın sınıflandırması değişti: dört vulnerable miss RAG ile bulundu, beş safe dosyada yeni SQLi alarmı çıktı. 88 CWE-89 ipuçlu chunk'ın hepsine aynı JDBC safe/vuln pair seçildi.
 - Karar: varsayılan retrieval profili değişmedi. Geniş örneklem RAG F1/recall kazanımını destekliyor fakat güvenli-dosya yanlış alarmlarını artırıyor; veriler tek GPL BenchmarkJava kaynağından geliştirme ölçümü, bağımsız holdout değil. Next gate: pooled relevance sheet'teki 361 adayı insan reviewers'ın değerlendirmesi ve source-group ayrımlı yeni holdout.
+
+## 2026-12-09 — SQL grounding ve Juliet-derived safe constant deneyi
+
+- Aynı 100 CWE-89 OWASP vakasında daha ayrıntılı PreparedStatement/source-to-sink prompt yönergesi denendi: 50/49/0, F1 0,6711, safe-file FP49. Default RAG 50/48/0, F1 0,6757, safe-file FP48. Bir false positive giderip iki yeni safe alarm yarattığı için prompt adayı reddedildi.
+- NIST SARD Juliet Java 1.1.1 suite #28 resmî sayfasından indirildi; 57 MB arşivin SHA-256'sı `d49fa8086bbaa395df2ab912b948929e13b4317950fbcb648e973ca70aab2e68` ile eşleşti. Arşiv gitignored `data/external/` altında kalıyor. NIST suite public-domain ve 23.957 Java vakası/113 CWE içeriyor; kaynak suite bütünüyle ingest edilmedi.
+- Juliet CWE89 baseline pattern'den esinlenen kısa trusted-constant vs request-controlled pair curated Java YAML'a eklendi, build/ingest tamamlandı: 109 curated pair, 767 indexed example. Aynı 100 case ID'li CWE89 cohort'ta 50/46/0, F1 0,6849 ve 46 safe-file FP verdi. Eski RAG'e göre TP/FN aynı, iki safe FP azaldı (BenchmarkTest00592, BenchmarkTest02089); aynı sample'da yeni safe alarm yok.
+- Trace: 88 SQLi hinted chunk'ta aday çift 83 kez, eski JDBC çift 42 kez seçildi. Aday pair aynı OWASP dev setine göre ayarlanmış olduğundan independent holdout doğrulaması olmadan genel iddia yapılmayacak.

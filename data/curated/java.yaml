@@ -36,6 +36,44 @@
   fix: >-
     Use PreparedStatement placeholders and setString / setInt for every value.
 
+# Experimental contrast adapted from the public-domain NIST Juliet Java 1.1.1 CWE-89 test pattern
+# (suite #28, CWE89_SQL_Injection__connect_tcp_executeBatch_01): identical SQL concatenation,
+# but only one path receives attacker-controlled data. Keep attribution in the benchmark record.
+- id: java-jdbc-sqli-trusted-constant-contrast
+  language: java
+  framework: jdbc
+  cwe: CWE-89
+  severity: high
+  title: Distinguish trusted constant concatenation from request-controlled SQL text
+  vulnerable: |
+    public List<User> findUser(String name) throws SQLException {
+        String sql = "SELECT id, name FROM users WHERE name = '" + name + "'"; // VULN
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet results = statement.executeQuery(sql)) {
+            return mapUsers(results);
+        }
+    }
+  fixed: |
+    public List<User> findDefaultUser() throws SQLException {
+        String name = "guest"; // trusted constant, not request controlled
+        String sql = "SELECT id, name FROM users WHERE name = '" + name + "'";
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet results = statement.executeQuery(sql)) {
+            return mapUsers(results);
+        }
+    }
+  explanation: >-
+    String concatenation is not by itself proof of SQL injection. In the vulnerable path, the name argument
+    is controlled by the caller and reaches SQL text. In the safe counterpart, the concatenated value is a
+    fixed trusted constant. For dynamic values, prefer PreparedStatement placeholders and bind every value.
+  exploit: >-
+    Pass name=x' OR '1'='1 to the vulnerable method.
+  fix: >-
+    Bind request-controlled values with PreparedStatement; verify the actual value flow rather than relying
+    on the Statement or PreparedStatement class name alone.
+
 - id: java-jpql-concat
   language: java
   framework: jpa
