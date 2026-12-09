@@ -160,6 +160,23 @@ Her aile için ilk hedef en az 20 açık ve 20 yakın-miss güvenli vaka; örnek
 
 İlk hedef 100 eşleşmiş açık/güvenli çift (200 dosya) olarak planlanabilir; sayıyı toplamak için zayıf etiketli veya tekrar eden örnek eklemeyin. Önce kalite: iki kişi bağımsız olarak etiketleri ve güvenli kontrolü gözden geçirip uyuşmazlığı çözsün.
 
+#### Eldeki kürate edilmiş örneklerin ölçülen dağılımı
+
+2026-12-09 tarihli `data/curated/*.yaml` envanterinde 109 açık örnek var; her birinin fixed kodu da bulunduğundan indeks bunlardan 109 güvenli karşı örnek daha üretir. Aktif 767 kayıtlı `code_examples` indeksinin geri kalan 549 kaydı MITRE CWE örnekleridir. Bu 109 kürate edilmiş örnek beş öncelikli CWE ailesine şöyle dağılır:
+
+| Dil | CWE-22 | CWE-78 | CWE-79 | CWE-89 | CWE-639 | Beş aile toplamı |
+|---|---:|---:|---:|---:|---:|---:|
+| C# | 1 | 1 | 1 | 2 | 1 | 6 |
+| Go | 2 | 1 | 1 | 2 | 0 | 6 |
+| Java | 1 | 1 | 1 | 3 | 1 | 7 |
+| JavaScript | 1 | 1 | 1 | 1 | 1 | 5 |
+| PHP | 0 | 1 | 1 | 2 | 0 | 4 |
+| Python | 2 | 1 | 1 | 2 | 1 | 7 |
+| Ruby | 1 | 2 | 1 | 2 | 0 | 6 |
+| **Toplam** | **8** | **8** | **7** | **14** | **4** | **41** |
+
+Sayılar CWE başına dil içi kürate edilmiş vulnerable şablon sayısıdır; her şablonun bir safe counterpart'ı vardır. Bu tablo modelin veya retrieval'ın kalitesini ölçmez. Yalnızca şu veri toplama önceliklerini gösterir: CWE-639 için Go/PHP/Ruby açıkları; CWE-22 için PHP; CWE-89 için özellikle JavaScript; ayrıca beş aile dışındaki 68 kürate edilmiş şablon için dil ve source/sink mekanizması etiketlerini değerlendirme setiyle uyumlu hâle getirmek. MITRE CWE örnekleri toplam indeksi büyütür, fakat her dil/framework için gerçek uygulama akışlı safe-vulnerable karşılaştırma bulunduğunu garanti etmez.
+
 ### 3.3 İkinci kaynak türü: mevcut projeler ve test kümeleri
 
 - **OWASP Benchmark Java:** CWE etiketli, çalıştırılabilir AST test setidir ve doğru/yanlış pozitiflerin değerlendirilmesi için scorecard yaklaşımı sağlar. Resmî açıklamada Java ve Python test paketleri olduğu yazıyor; Python paketi v0.1 olarak tanımlanmış. Java deposu GPL-2.0 lisanslıdır. Önce yalnızca gereken dosyaları ve expected-results eşlemesini analiz edin; projeye kopyalama/yeniden dağıtma öncesi lisansı gözden geçirin. [OWASP Benchmark](https://owasp.org/www-project-benchmark/) · [Java deposu ve lisansı](https://github.com/OWASP-Benchmark/BenchmarkJava)

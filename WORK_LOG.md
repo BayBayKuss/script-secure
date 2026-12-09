@@ -475,3 +475,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - **Plan güncellemesi:** `RAG_IMPROVEMENT_PLAN.md` içine deneyin sayısal sonucu, kayıp vaka ortaklığı ve insan incelemesinden sonra denenebilecek tek değişkenli aday sırasını ekledim. Öncelik iki kör akış incelemesi; sonra uygun flow örneği/taint kanıtı odaklı aday; sonra aynı dev'de TP/FN koruma kapısı. Sonuçlar yerel `reports/` altında kaldı.
 - **Doğrulama:** Reviewer JSONL dosyalarında 5'er vaka var ve ikisi de 0 etiketli. Dosya-bazlı kıyas, kayıtlı JSON raporlarından okundu. Otomatik test çalıştırılmadı.
 - **Teslim arşivi:** `rag.zip` takipli proje dosyalarından yeniden üretilecek; yerel `reports/` ve benchmark kaynakları arşive dahil edilmez.
+
+### 2026-12-09 — Kürate edilmiş korpus kapsamı envanteri
+
+- **İş/karar:** Mevcut `data/curated/*.yaml` dosyalarını ve işlenmiş code-example manifestini diller × beş öncelikli CWE ekseninde saydım. Bu, daha çok benchmark dosyası isteme gerekçesini gerçek korpus boşluklarına bağlamak için eklendi.
+- **Kanıt:** 109 kürate edilmiş vulnerable şablon ve her biri için bir fixed counterpart var (toplam 218 indeks kaydı); aktif code-example index toplamı 767, kalan 549 kayıt MITRE CWE örneği. Beş çekirdek CWE'de yalnız 41 kürate edilmiş şablon var: CWE-22=8, CWE-78=8, CWE-79=7, CWE-89=14, CWE-639=4. CWE-639 Go/PHP/Ruby'de ve CWE-22 PHP'de sıfır; CWE-89 JavaScript'te bir tane.
+- **Plan güncellemesi:** `RAG_IMPROVEMENT_PLAN.md` içine dil × CWE tablosu ve veri toplama önceliği eklendi. Korpus adedi kalite metriği olarak yorumlanmıyor; insan retrieval etiketleri olmadan ranking/default ayarı değiştirilmiyor.
+- **Form durumu düzeltmesi:** Önceki hızlı JSON incelemesinde tüm alanları sayan kaba kontrol, nested `review` alanlarını boş olmasına rağmen hatalı biçimde “dolu” saymıştı. Doğru kontrol `assessment`, `source_to_sink`, iki context score, taxonomy ve notes alanlarını ayrı doğruluyor: her reviewer için 5 vaka, 0 tamamlanmış etiket. Paket hâlâ kör ve cevap anahtarı kullanılmadı.
+- **Doğrulama:** Sayılar takipli YAML ve yerel işlenmiş manifestten türetildi; `git diff --check` uygulanacak. Otomatik test çalıştırılmadı.
