@@ -419,3 +419,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Refreshed the standard candidate preview and 50-query rating sheet from the isolated 767-record index with provenance metadata. The 360 pooled candidate records have pair/source-group/code-hash metadata; the pooled candidates contain 91 unique pair IDs and 91 unique source-group IDs. Eight of the 50 query rows carry verified source-group provenance; 11 case groups and 36 unique normalized query-code snippets occur.
 - Fresh output from the provenance index and active main index matched exactly on candidate IDs and dense/BM25/RRF ranks (0 differences). This confirms the metadata-only isolated rebuild preserved retrieval results; the main index itself remains unchanged and lacks provenance metadata.
 - Regenerated the current local review UI. The refreshed annotation sheet is still empty; no relevance labels or RAG quality changes result. Reports remain ignored and excluded from Git/ZIP.
+
+
+## 2026-12-09 — Blinded review packet for 400-case SQLi safe false positives
+
+- Added `scripts/prepare_owasp_sqli_review.py`, which identifies the five safe CWE-89 cases with no-RAG finding and a main-RAG finding in the fixed 400-case reports, joins each with its actual retrieval trace, and reconstructs selected context from processed records. It rejects reports unless model, embedding, dataset revision, and case-manifest hash are paired.
+- Generated separate reviewer JSONLs and HTMLs under ignored `reports/owasp_sqli_review_400/`; expected labels/model findings are separate in answer key. Reviewer code strips comments, BenchmarkTest names, and SQLi route tags; reviewer order differs.
+- Verified each form has five unique references, ten retrieved examples, blank review fields, different order, and no BenchmarkTest identifier in blinded source. All five traces selected the same safe/vulnerable JDBC contrast pair.
+- Existing packet JSONLs are protected from overwrite unless `--force-overwrite` is explicit. This packet concerns the same GPL-2.0 OWASP development sample, not an independent holdout; human annotations are still pending. Raw snippets and answer key were not committed.

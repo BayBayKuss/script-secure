@@ -342,7 +342,7 @@ Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` ni
 | Öncelik | İş | Somut çıktı | Kabul ölçütü |
 |---:|---|---|---|
 | 0 | Juliet adapter ve benchmark kayıtlarını sabitle | Adapter, split dosyası, manifest hash'i, arşiv hash'i, config/model bilgisi ve rapor | Dev/holdout template grupları ayrık; label/comment/method-name sızıntısı yok; raw suite ve generated vaka kodu Git/ZIP dışında |
-| 1 | 360 pooled retrieval adayını iki kişi bağımsız yargıla; önce CWE-89 ve beş OWASP yeni-safe-FP vakasının trace'ini önceliklendir | Reviewer başına 0–3 mekanizma relevance, safe/vulnerable kind match, anlaşmazlık/uzlaşma notları | Tüm seçilen query'lerde etiket tamam; kappa ve uzlaşılmış etiketler raporlu. Aday snippet/HTML private ignored `reports/` içinde |
+| 1 | **Paketler hazır; insan etiketleri bekliyor:** 360 pooled retrieval adayını iki kişi bağımsız yargıla; ayrıca güncel OWASP 400-vaka koşusunda RAG'in yeni alarm verdiği beş güvenli CWE-89 akışını incele | Reviewer başına 0–3 mekanizma relevance, safe/vulnerable kind match, anlaşmazlık/uzlaşma notları | Tüm seçilen query'lerde etiket tamam; kappa ve uzlaşılmış etiketler raporlu. Aday snippet/HTML private ignored `reports/` içinde |
 | 2 | Hata taksonomisi çıkar | Her FP/FN için akışın source → transform/guard → sink zinciri, retrieved kayıt, retrieval uygunluğu, modelin gerekçesi ve konum hatası | En azından CWE-89 için güvenli akışlar `trusted constant`, `parameterized value`, `allow-list`, `sanitizer/validator`, `unreachable source`, `incomplete context`, `model hallucination` gibi doğrulanabilir kategorilerle kodlanmalı; iki değerlendirici uyuşmazlığı çözmeli |
 | 3 | Dev'de retrieval-only tek değişkenli adayları çalıştır | Aynı sorgularda baseline RRF, BM25, dense; self/pair/source-group exclusion; güvenli örnek hit oranı ve relevance Recall@1/3/5, MRR, nDCG@5 | Sıralama değişikliği için insan etiketli relevance gerekir; CWE veya dosya adı eşleşmesi proxy'si tek başına yeterli değil |
 | 4 | Sadece güçlü retrieval adaylarını tam dev taramasında ablate et | En fazla 2 aday profili × aynı dev dosyaları; RAG/no-RAG paired JSON ve trace | F1, TP/FP/FN, safe-file FP, CWE × dil kırılımı, token, bağlam ve süre birlikte raporlu. Aday safe-file FP azaltmalı; TP kaybı/FN artışı olmamalı veya ekip önceden yazılı maliyet eşiğiyle gerekçelendirmeli |
@@ -370,6 +370,22 @@ Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` ni
 7. İnsan etiketleriyle retrieval relevance skorlarını, self/pair/source-group exclusion görünümünü ve hata taksonomisini üret; en fazla iki dev adayı seç.
 8. Adayları aynı sabit dev üzerinde paired end-to-end ölç; başarısız adayları reddet ve gerekçeyi rapora yaz.
 9. Ancak başarılı ve sabitlenmiş adaydan sonra yeni, kaynak grubu bağımsız holdout hazırla ve bir kez değerlendir.
+
+### Hazır ikinci hata inceleme paketi — güncel OWASP 400-vaka SQLi false positive'leri
+
+`scripts/prepare_owasp_sqli_review.py` son sabit 400-vaka no-RAG/RAG raporlarını, vaka manifestini, RAG retrieval trace'ini ve yerel işlenmiş örnek corpus'unu okuyup tam beş yeni safe CWE-89 alarmı için blinded formlar üretir. Kaynak kod yorumları ve BenchmarkTest kimlikleri temizlenir; iki reviewer farklı sırada aynı beş vakayı alır, tahmin/expected etiketi görmez. `reports/owasp_sqli_review_400/answer_key.jsonl` ayrı kalır. Beş vakada da ana RAG aynı JDBC safe/vulnerable contrast pair'ini getirmiştir; bu bağlamın source-to-sink muhakemesine etkisi insan incelemesiyle doğrulanmalıdır.
+
+Üretim ve ayrı tarayıcı formları:
+
+```bash
+.venv/bin/python scripts/prepare_owasp_sqli_review.py
+.venv/bin/python scripts/build_sqli_flow_review_ui.py --input reports/owasp_sqli_review_400/reviewer_1.jsonl --output reports/owasp_sqli_review_400/reviewer_1.html
+.venv/bin/python scripts/build_sqli_flow_review_ui.py --input reports/owasp_sqli_review_400/reviewer_2.jsonl --output reports/owasp_sqli_review_400/reviewer_2.html
+```
+
+Bu beş vaka aynı OWASP BenchmarkJava GPL-2.0 geliştirme örneklemindendir; bağımsız holdout değildir. Reviewer kodu, answer key, trace ve HTML yalnız ignore edilen `reports/` altında tutulur; Git/`rag.zip` içine dahil edilmez. Formlar hazırdır ama insan etiketlemesi yapılmış sayılmaz.
+
+Generator no-RAG/RAG raporlarının model, embedding modeli, dataset revision ve sample-manifest hash'ini eşleştirir; eski reviewer JSONL dosyalarını varsayılan olarak ezmez. Yeni bir paket için yeni `--output-dir` kullanın. Var olan formları silerek yenilemek ancak bilinçli `--force-overwrite` ile mümkündür.
 
 ### Hazır inceleme paketi — 200-vaka SQLi karar değişiklikleri
 
