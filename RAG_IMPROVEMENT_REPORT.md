@@ -611,3 +611,8 @@ The local retrieval review UI now derives its browser storage namespace from a S
 A local audit of the prepared relevance sheet found 50 queries (25 vulnerable, 25 safe), 361 pooled candidate records, but only 11 distinct `case_group_id` clusters. Several safe/vulnerable queries intentionally share a controlled pair/group, so 50 must not be presented as 50 independent examples. The language/CWE quotas are balanced within available dev metadata but the seven language totals are uneven (Ruby has only two queries, both CWE-639); per-cell counts need to accompany scores.
 
 The relevance scorer now reports unweighted and linear/quadratic weighted Cohen's kappa for the ordinal 0–3 mechanism ratings, plus binary kind-match kappa. Once every candidate label is adjudicated, it also computes paired method-difference intervals with a deterministic bootstrap resampling `case_group_id` clusters. It withholds these intervals for incomplete labels and identifies them as exploratory fixture-group uncertainty, not repository-level generalization. No labels or retrieval scores were created by this update.
+
+
+### Faster human relevance review navigation (2026-12-09)
+
+The 361-candidate review interface now has a reviewer-specific “Next unrated” action and keyboard shortcuts: 0–3 for mechanism relevance, Y/N for expected-kind match, left/right arrows to navigate, and U to jump to the next incomplete candidate. The completion counter remains tied to both required reviewer fields; note entry and adjudication controls are unchanged. This reduces navigation overhead but does not change the rubric, blinding, candidate pool, or retrieval results. Browser interaction was not manually tested.

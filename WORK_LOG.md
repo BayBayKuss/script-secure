@@ -405,3 +405,9 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Audited the current local review sheet: 50 queries (25 vulnerable / 25 safe), 361 pooled candidates, and only 11 distinct `case_group_id` clusters. Language availability is uneven (Ruby has two queries, both CWE-639); scores will need per-cell counts and must not claim 50 independent examples. The sheet remains unannotated.
 - `score_retrieval_judgements.py` now distinguishes unweighted and ordinal linear/quadratic weighted Cohen's kappa for mechanism relevance, and calculates binary kind-match kappa. For fully adjudicated sheets it will add deterministic paired method-difference intervals by resampling case groups; it suppresses those intervals while any labels are missing. The report explicitly limits these exploratory intervals to fixture-group uncertainty.
 - `py_compile` and `git diff --check` passed. No human labels, rankings, model settings, or retrieval metrics were changed; tests were not run.
+
+
+## 2026-12-09 — Review UI navigation shortcuts
+
+- Added a reviewer-specific “Next unrated” action plus keyboard shortcuts (0–3 relevance, Y/N safe/vulnerable kind match, left/right navigation, U next unrated) to the 361-candidate review UI. Completion still requires both relevance and kind-match fields.
+- Regenerated only ignored `reports/retrieval_review.html`; no annotation sheet or candidate packet was rewritten. Updated plan/report with the interaction instructions and scope. `py_compile` and `git diff --check` passed; browser interaction testing was not run. No retrieval metric changed.
