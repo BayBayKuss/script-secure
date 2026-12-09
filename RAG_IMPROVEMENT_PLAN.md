@@ -328,6 +328,48 @@ Anotasyon aracı iki puanlayıcı için ayrı boş alanlar ve `adjudicated_*` ni
 - [NIST Juliet 1.1 açıklaması](https://www.nist.gov/publications/juliet-11-cc-and-java-test-suite): NIST bu C/C++ ve Java synthetic test setini public domain olarak tanımlar; test seti metodolojik olarak micro fixture'dır, gerçek projeyi tek başına temsil etmez.
 - [OWASP WebGoat](https://github.com/WebGoat/WebGoat): intentionally vulnerable eğitim uygulaması. Kod örneklerini benchmark ground truth'a dönüştürmeden önce flaw/fix yolunu elle doğrulayın.
 
+## 11. Güncel karar ve uygulanacak RAG iyileştirme sırası (2026-12-09)
+
+### Kanıtın şu an söylediği
+
+- 400 OWASP BenchmarkJava vakasında paired RAG no-RAG'e göre F1'i 0,6042'den 0,6219'a çıkardı (+0,0177), TP'yi 4 artırdı ve FN'yi 4 azalttı. Fakat güvenli dosyalardaki alarm 142'den 147'ye çıktı; beş ek güvenli alarmın tamamı CWE-89'da. Bu, RAG'in bazı açıkları bulmaya yardım ettiğini ama güvenli akışları ayırt etme sorununu çözmediğini gösteriyor.
+- 52 Juliet CWE-89 method-flow vakalı heldout pilotunda no-RAG 26/63/0, RAG 26/61/0 TP/FP/FN verdi; F1 0,4522 → 0,4602 oldu. Toplam iki false finding azaldı, ancak `safe_file_fp` 26/26 kaldı: 26 güvenli vakada da en az bir CWE-89 alarmı vardı. Dört vaka değişti; iki güvenli vakada finding sayısı bir azaldı, bir güvenli vakada arttı, bir vulnerable vakada da finding sayısı değişti. Dolayısıyla RAG'in bulgu sayısı küçük ölçüde iyileşti, fakat safe-file kararını iyileştirdiği söylenemez.
+- Juliet sonucu yalnızca bu NIST sentetik suite'indeki 13 template source-group ve 52 method-flow vakasına aittir; bağımsız gerçek repository genellemesi değildir. Bu heldout sonucu artık gördüğümüz için bu 13 grubu tuning için kullanmayın. Mevcut 47 dev template grubu geliştirme teşhisine ayrılmıştır.
+- OWASP 400 ve Juliet 52 koşusu birlikte, model büyütmekten veya retrieval ağırlıklarını rastgele değiştirmekten önce mekanizma relevance'ı ve safe-flow hata nedenini ölçmemiz gerektiğini gösteriyor. Şimdilik production/default retrieval, prompt, context budget ve model değiştirilmemelidir.
+
+### Öncelikli iş paketi: hata teşhisinden doğrulanabilir adaya
+
+| Öncelik | İş | Somut çıktı | Kabul ölçütü |
+|---:|---|---|---|
+| 0 | Juliet adapter ve benchmark kayıtlarını sabitle | Adapter, split dosyası, manifest hash'i, arşiv hash'i, config/model bilgisi ve rapor | Dev/holdout template grupları ayrık; label/comment/method-name sızıntısı yok; raw suite ve generated vaka kodu Git/ZIP dışında |
+| 1 | 361 pooled retrieval adayını iki kişi bağımsız yargıla; önce CWE-89 ve beş OWASP yeni-safe-FP vakasının trace'ini önceliklendir | Reviewer başına 0–3 mekanizma relevance, safe/vulnerable kind match, anlaşmazlık/uzlaşma notları | Tüm seçilen query'lerde etiket tamam; kappa ve uzlaşılmış etiketler raporlu. Aday snippet/HTML private ignored `reports/` içinde |
+| 2 | Hata taksonomisi çıkar | Her FP/FN için akışın source → transform/guard → sink zinciri, retrieved kayıt, retrieval uygunluğu, modelin gerekçesi ve konum hatası | En azından CWE-89 için güvenli akışlar `trusted constant`, `parameterized value`, `allow-list`, `sanitizer/validator`, `unreachable source`, `incomplete context`, `model hallucination` gibi doğrulanabilir kategorilerle kodlanmalı; iki değerlendirici uyuşmazlığı çözmeli |
+| 3 | Dev'de retrieval-only tek değişkenli adayları çalıştır | Aynı sorgularda baseline RRF, BM25, dense; self/pair/source-group exclusion; güvenli örnek hit oranı ve relevance Recall@1/3/5, MRR, nDCG@5 | Sıralama değişikliği için insan etiketli relevance gerekir; CWE veya dosya adı eşleşmesi proxy'si tek başına yeterli değil |
+| 4 | Sadece güçlü retrieval adaylarını tam dev taramasında ablate et | En fazla 2 aday profili × aynı dev dosyaları; RAG/no-RAG paired JSON ve trace | F1, TP/FP/FN, safe-file FP, CWE × dil kırılımı, token, bağlam ve süre birlikte raporlu. Aday safe-file FP azaltmalı; TP kaybı/FN artışı olmamalı veya ekip önceden yazılı maliyet eşiğiyle gerekçelendirmeli |
+| 5 | Korpus değişikliğini kabul kapısından geçir | Yeni örnek için provenance/lisans, source-group, pair, reviewer ve dedupe kaydı | Yeni pair dev'de aynı akış mekanizmasında retrieval edilir, human relevance alır, en az iki ilgili CWE/dil hücresine yan etki yapmadığı gösterilir; holdout sonucu görülmeden default'a giremez |
+| 6 | Adayı dondur ve yeni bağımsız test edin | OWASP dışı gerçek repo ya da yeni source group/template'lardan sürümlü, kilitli holdout; aynı koşullarda tek paired no-RAG/RAG final çalışması | Test grubu tuning sırasında açılmaz; örnekler/lisanslar doğrulanır; test sonrası ayar değiştirilirse bu holdout artık final sayılmaz ve yenisi gerekir |
+| 7 | Teslim çıktısını güncelle | Rapor, README, çalışma kaydı, yeniden üretilebilir adapter/komutlar ve `rag.zip` | Rapor, veri kısıtları ve ham dataset hariç; ZIP integrity ve içerik filtresi doğrulanır |
+
+### Deney tasarımı ve başarının anlamı
+
+1. Başlangıç profili: güncel config ve indeks ile paired baseline. Her koşul aynı GPU, model, config hash'i, dosya sırası, temperature ve prompt kullanmalı. No-RAG koşulunda statik hints aynı kalır.
+2. Tuning yalnız dev'de. Her varyantta yalnız bir faktör değişsin: (a) sonuç sıralaması, (b) pair seçim kuralı, (c) context bütçesi, (d) knowledge on/off veya (e) yeni korpus örneği. Bunları tek denemede birleştirmeyin.
+3. Önce retrieval-only relevance ölçün; sonra seçilmiş en çok iki adayı tam dev taramasında ölçün. Her yeni kaynak/index değişiminde corpus hash'i ve config hash'i raporlanmalı.
+4. Bir varyantın yalnız F1'i artması yeterli değil. En azından vulnerable TP düşmemeli, FN artmamalı ve safe-file false positive sayısı kötüleşmemeli. Bu koşullar çatışıyorsa karar, önceden belirlenmiş yanlış alarm/kaçırma maliyetine göre verilir; sonuca baktıktan sonra eşik seçilmez.
+5. Süre ve token maliyeti de kalite ile birlikte değerlendirilir. Aynı kaliteyi anlamlı derecede daha az context/tokenla sağlayan varyant iyileştirme adayıdır. Sabit decoding tekrarı, yeni bağımsız örnek sayılmaz.
+6. Başarı iddiasını ayrı katmanlarda kurun: retrieval relevance iyileşti mi? End-to-end kod taraması iyileşti mi? Yeni repo/template grubunda tekrarlandı mı? Bir katmanın sonucu diğerinin yerine geçmez.
+
+### Sonraki doğrudan uygulanabilir adımlar
+
+1. Benchmark adapter'ını gözden geçirip manifest/split'i sürümlü hale getir; bu holdout üzerinde başka tuning yapma.
+2. OWASP 400-vaka raporundaki beş yeni güvenli CWE-89 alarmı ve Juliet'teki güvenli path'lerin trace'lerini çıkartıp vaka bazlı hata inceleme tablosuna bağla.
+3. 361 pooled retrieval adayı için iki bağımsız gözden geçirme kaydı üret; puanlar bitmeden ranking, top-k veya context seçim varsayılanı değiştirme.
+4. İnsan etiketleriyle relevance sonuçlarını skorla, self/pair/source-group exclusion görünümünü ayrıca üret ve en fazla iki dev adayı seç.
+5. Aynı sabit dev üzerinde end-to-end paired ablation yap; başarısız adayları reddet ve karar nedenini rapora yaz.
+6. Ancak başarılı ve sabitlenmiş adaydan sonra yeni, kaynak grubu bağımsız holdout hazırla ve bir kez değerlendir.
+
+Bu yol haritasının mevcut tamamlanma durumu: Juliet adapter ve ilk heldout pilotu hazır; 361 retrieval adayı insan etiketlemesi, hata taksonomisi, dev ablation ve yeni bağımsız holdout henüz tamamlanmadı. RAG'in genel olarak iyileştiği sonucu çıkarılmamalıdır.
+
 ### Sonraki deney — SQLi guard örneğinin kabul kapısı (2026-12-09)
 
 Java JDBC örnek çeşitliliği için eklenen constant-guard safe/vulnerable çift, aynı 50 OWASP CWE-89 vakasında denendi. Yeni paired-RAG 22/20/3, F1 0,6567 ve 20 safe-file FP verdi; önceki paired RAG 25/25/0, F1 0,6667 ve 25 safe-file FP; no-RAG 21/22/4, F1 0,6176 ve 20 safe-file FP verdi. Vaka bazında beş safe false positive temizlendi, üç true positive kaybedildi. Dolayısıyla retrieval sample diversity eklendi, fakat precision/recall dengesi değişti ve paired-RAG'in önceki F1'i aşılmadı.

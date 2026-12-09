@@ -495,3 +495,22 @@ Yeni pair aynı SQL string concatenation/`Statement` yapısını iki akışta ka
 | Juliet-inspired constant contrast ekli paired RAG | 50 / 46 / 0 | 0,6849 | 46 |
 
 Vulnerable tespit kaybı olmadı; iki safe-file alarmı kalktı (BenchmarkTest00592, BenchmarkTest02089), aynı sample'daki safe-file alarmlardan hiçbiri yeni eklenmedi. Trace'te yeni çift 100 dosyanın 88 CWE-89-hinted chunk'ında 83 kez seçildi; önceki JDBC pair 42 kez seçildi. Bu, targeted dev koşusunda retrieval context için **no-regression ve iki safe false-positive azalması** gösterir. Ancak bu aynı OWASP kaynağı üzerinde tune edilen geliştirme sonucu; varsayılan RAG'in genel/bağımsız başarısı sayılmaz. Pair korpusta aday olarak tutuluyor; kabul için daha önce görülmemiş, source-group ayrılmış Juliet/Java holdout'unda TP/FN korunurken safe FP avantajının tekrarlanması gerekir.
+
+## 18. Juliet CWE-89 template-group holdout pilotu
+
+### Veri hazırlama ve sızıntı kontrolleri
+
+`scripts/benchmark_juliet_java.py` NIST arşivini yerel, SHA-256 kontrollü ZIP'ten okur; suite'i projeye veya indekse kopyalamaz. Her vaka için erişilebilir `bad()` ya da `good()` method path'ini ve yerel helper'larını çıkarır, suite yorumlarını ve sınıf/metot adlarından gelen açık etiket ipuçlarını temizler. Aynı dosyadaki vulnerable/safe yollar ayrı vakadır; bu nedenle sonuçlar **method-flow/file-level** ölçümüdür, satır-localization başarısı değildir. Template source-group split'i sabittir: 47 dev ve 13 holdout grup. Curated Juliet-inspired örneğin template'i dev'de tutulur.
+
+2026-12-09 holdout manifestinde 13 template group, 52 method-flow case (26 vulnerable, 26 safe) yer aldı. No-RAG ve RAG aynı manifest SHA `7d4aab1b60fb242753a747a2b74797d43fd9a76d3fd6fb1a2b78dfd93ca3f388`, config SHA `97a0065cf2f215587e1304b6308157dc6032b2abfa4d3c803bd62be8ba88d8ee` ve 7B modelle tarandı. Split assignment SHA `df936fc934be7b0dc20e9ffef15f77ac15e956da54422c0215828be11eafb6ba`. 24 holdout source dosyasından uygun bad/good path çıkarılamadığı için adapter bunları atladı. Generated vakalar ve ham arşiv `reports/`/`data/external/` altında ignore edilir; teslim ZIP'ine girmez.
+
+### Paired sonuç
+
+| Koşul | TP / FP / FN | Precision | Recall | F1 | Güvenli vaka alarmı | Prompt tokenı | Süre |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| No-RAG | 26 / 63 / 0 | 0,2921 | 1,0000 | 0,4522 | 26 / 26 | 331.430 | 577,0 sn |
+| RAG | 26 / 61 / 0 | 0,2989 | 1,0000 | 0,4602 | 26 / 26 | 399.638 | 655,7 sn |
+
+Paired delta: iki false finding azaldı, TP/FN aynı kaldı ve F1 +0,0080 oldu. RAG +68.208 prompt tokenı (yaklaşık +20,6%) ve +78,7 sn kullandı. Fakat **hiçbir güvenli dosyanın alarm durumu düzelmedi**; 26 güvenli method-flow vakanın tümü iki koşulda da en az bir CWE-89 finding aldı. Vaka bazında dört dosyanın finding sayısı değişti: iki safe dosyada birer finding azaldı, bir safe dosyada bir arttı ve bir vulnerable dosyada da bir artış oldu. Bu küçük düşüş safe-file precision problemini çözmüyor.
+
+Bu, 13 template grubundan alınan sentetik NIST subset'idir; gerçek repo genellemesi değildir. Holdout sonuçları artık görüldüğü için bu gruplarda prompt/retrieval tuning yapılmamalıdır. Sonuç, mevcut adayı bir miktar koruyor ancak default RAG değişikliği için yeterli kanıt sunmuyor. OWASP 400-vaka geliştirme koşusunda görülen güvenli CWE-89 alarmı artışıyla birlikte yorumlandığında ana çalışma sırası şudur: (1) vakaya bağlı retrieval trace ve insan relevance incelemesi, (2) safe-flow FP/FN taksonomisi, (3) sadece dev'de tek değişkenli relevance ve end-to-end ablation, (4) yeni source-group'lardan bağımsız holdout.

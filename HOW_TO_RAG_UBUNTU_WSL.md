@@ -241,11 +241,29 @@ Tam indirme CISA KEV ve NVD verilerini de alır; NVD erişimi yavaş olabilir ve
 
 ## 11. Teslim arşivi hakkında
 
-`rag.zip`, proje kaynaklarını, `README.md`, `LICENSE`, bu tutorial'ı, `RAG_IMPROVEMENT_REPORT.md` ve retrieval benchmark scriptini içermelidir. `.git/`, sanal ortam, ham kaynak indirmeleri, işlenmiş veri ve ChromaDB indeksi arşive eklenmez; tutorial bu dosyaları yeniden üretme adımlarını verir.
+`rag.zip`, proje kaynaklarını, `README.md`, `LICENSE`, bu tutorial'ı, `RAG_IMPROVEMENT_PLAN.md`, `RAG_IMPROVEMENT_REPORT.md`, `WORK_LOG.md` ve benchmark scriptlerini içermelidir. `.git/`, sanal ortam, ham kaynak indirmeleri, üretilmiş benchmark vakaları/raporları, işlenmiş veri ve ChromaDB indeksi arşive eklenmez; tutorial bu dosyaları yeniden üretme adımlarını verir.
 
 Tutorial komutları örnek bir Ubuntu/WSL kurulumuna yöneliktir. Ekip bilgisayarında uçtan uca denenmeden kurulumun her WSL sürümünde doğrulandığı iddia edilmemelidir. Deneme ortamı ve sonuçları `WORK_LOG.md` içinde tutulur.
 
 Dış güvenlik kaynaklarının lisansları proje kodunun MIT lisansından ayrı olabilir. CWE, OWASP, NVD ve CISA verilerini kullanırken kaynakların lisans/atıf bilgilerini README'de koruyun.
+
+### NIST Juliet Java CWE-89 geliştirme adapter'ı
+
+Bu isteğe bağlı benchmark, NIST SARD Juliet Java 1.1.1 suite #28 arşivini `data/external/JulietJava-1.1.1.zip` konumunda bekler. Arşiv 57 MB olduğundan normal kurulum/indeksleme adımına dahil değildir. Arşivin SHA-256'sı adapter'da doğrulanır; method-flow vakaları ve raporlar `reports/` altında üretilir ve ZIP'e eklenmez. NIST suite sayfası: https://samate.nist.gov/SARD/test-suites/28
+
+```bash
+mkdir -p data/external
+# Resmi NIST SARD suite #28 arşivini indirip yukarıdaki dosya adına kaydedin.
+.venv/bin/python scripts/benchmark_juliet_java.py --split dev --per-group 2 --condition both --output-dir reports
+```
+
+Holdout komutu yalnız dev tuning'i tamamlanınca, aday ayarlar sabitlenmişse bir kez çalıştırılmalıdır:
+
+```bash
+.venv/bin/python scripts/benchmark_juliet_java.py --split holdout --per-group 2 --condition both --output-dir reports
+```
+
+Her Juliet dosyası tek etikete indirgenmez: adapter `bad()` veya `good()` method path'ini reachable helper'larıyla ayrı method-flow vakası olarak çıkarır. Sonuç file/method-flow seviyesindedir; satır localization kanıtı değildir. Bu sentetik suite gerçek repository genellemesini tek başına göstermez. Görülmüş holdout grupları tuning'e geri alınmamalıdır.
 
 ## 12. İsteğe bağlı OWASP BenchmarkJava geliştirme deneyi
 

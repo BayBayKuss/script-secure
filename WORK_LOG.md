@@ -319,3 +319,11 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - NIST Juliet Java suite #28 içinde CWE-89 klasöründe 3.722 Java dosyası bulundu. Yaygın adlandırma 60 source/sink template prefix'i verir; ek suffix/variant biçimleri ayrıca envanterlenmelidir.
 - Test dosyaları çoğunlukla aynı class içinde vulnerable `bad()` ve safe `good()`/helper method'ları içerir. Bir dosyayı tek ground-truth etiketiyle tutmak karışık positive/negative akışları sayar; gelecekteki adapter bad/good path'leri method/helper call graph'ıyla ayırmalı ve tüm aynı template varyantlarını split boyunca tek group altında kilitlemelidir.
 - Bu aşamada Juliet ham arşivi yerel/external olarak doğrulandı; tam benchmark adapter ve independent template-heldout ölçümü sonraki plandadır.
+
+## 2026-12-09 — Juliet template-group holdout ölçümü ve RAG iyileştirme sırası
+
+- `scripts/benchmark_juliet_java.py` eklendi. NIST SARD arşivini yerel SHA doğrulamasıyla okur, bad/good method-flow'ları reachable helper'larıyla ayırır, yorum ve etiket sızıntısını temizler, aynı 60 template grubunu deterministik biçimde 47 dev / 13 holdout olarak böler. Arşiv ve generated Java vakaları Git/teslim ZIP'ine dahil edilmez.
+- Aynı 52 vaka (26 vulnerable, 26 safe), manifest SHA `7d4aab1b60fb242753a747a2b74797d43fd9a76d3fd6fb1a2b78dfd93ca3f388`, config SHA `97a0065cf2f215587e1304b6308157dc6032b2abfa4d3c803bd62be8ba88d8ee`: no-RAG TP/FP/FN 26/63/0, F1 0,4522; RAG 26/61/0, F1 0,4602. RAG iki false finding azalttı, ancak safe-file alarmı 26/26 olarak kaldı. Token maliyeti +68.208 (+20,6%), süre +78,7 sn oldu.
+- Dört case'in finding sayısı değişti: iki güvenli case'de birer finding azaldı, bir güvenli case'de bir arttı, bir vulnerable case'de bir arttı. Hiçbir safe case temiz hale gelmedi. Bu 13 template grupluk sentetik subset bağımsız gerçek-repo başarısı değildir; holdout artık tuning için kullanılmayacak.
+- RAG iyileştirme planı ve rapor, OWASP 400-vaka bulgusu ile bu Juliet ölçümünü birleştirerek güncellendi. Öncelik: retrieval trace + çift kör human relevance judgement, safe-flow hata taksonomisi, yalnız dev'de en fazla iki kontrollü ablation, ardından yeni source-group holdout. Default ayar/model değiştirilmedi.
+- Çalıştırılan işlem veri benchmarkıdır; test suite eklenmedi veya çalıştırılmadı. Paketleme, doküman/doğrulama ve Git durumu sonraki adımlardır.
