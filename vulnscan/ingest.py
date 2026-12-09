@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import math
+import re
 from datetime import datetime, timezone
 
 from rich.console import Console
@@ -33,6 +35,33 @@ def knowledge_doc(rec: dict):
                   title=rec["title"], source=rec.get("source"), url=rec.get("url")))
 
 
+def _example_provenance(rec: dict, code: str) -> dict:
+    """Attach pair/source-group identifiers for leakage-aware retrieval evaluation."""
+    source = str(rec.get("source") or "unknown")
+    record_id = str(rec.get("id") or "unknown")
+    pair_id = str(rec.get("pair_id") or "")
+    group_id = str(rec.get("source_group_id") or "")
+    verified = bool(rec.get("source_group_verified", False))
+
+    if source == "curated":
+        pair_id = pair_id or (record_id[:-5] if record_id.endswith(":safe") else record_id)
+        group_id = group_id or f"curated-pair:{pair_id}"
+        verified = True
+    elif source == "MITRE CWE":
+        match = re.match(r"^(CWE-\d+)-demo(\d+)-[a-z0-9]+$", record_id, flags=re.IGNORECASE)
+        if match:
+            group_id = group_id or f"mitre-cwe-demo:{match.group(1).upper()}:demo{match.group(2)}"
+            pair_id = pair_id or group_id
+            verified = True
+
+    if not group_id:
+        group_id = f"unverified:{source}:{record_id}"
+    enriched = {**rec, "pair_id": pair_id, "source_group_id": group_id,
+                "source_group_verified": verified,
+                "normalized_code_sha256": hashlib.sha256(" ".join(code.split()).encode("utf-8")).hexdigest()}
+    return enriched
+
+
 def example_doc(rec: dict):
     # Each curated vulnerable/fixed pair becomes two explicitly labeled retrieval records.
     # Keep a single vulnerable record for sources without a reviewed fixed counterpart.
@@ -45,11 +74,16 @@ def example_doc(rec: dict):
         variants.append((safe, "safe", safe["id"]))
     docs = []
     for item, kind, doc_id in variants:
+        enriched = _example_provenance(item, item["vulnerable_code"])
+        enriched["example_kind"] = kind
         head = f"{kind} {item['language']} {item.get('framework') or ''} {item['cwe']} {item.get('cwe_name') or ''}: {item['title']}"
         docs.append((doc_id, f"{head}\n{item['vulnerable_code']}", item["vulnerable_code"],
                      _meta(language=item["language"], framework=item.get("framework"), cwe=item["cwe"],
                            example_kind=kind, severity=item.get("severity"), title=item["title"], source=item["source"],
-                           record=json.dumps(item, ensure_ascii=False))))
+                           pair_id=enriched["pair_id"], source_group_id=enriched["source_group_id"],
+                           source_group_verified=enriched["source_group_verified"],
+                           normalized_code_sha256=enriched["normalized_code_sha256"],
+                           record=json.dumps(enriched, ensure_ascii=False))))
     return docs
 
 

@@ -108,11 +108,19 @@ class VectorStore:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
     # -- retrieval ------------------------------------------------------------------------------
-    def query(self, name: str, embedding: list[float], k: int, where: dict | None = None) -> list[dict]:
+    def query(self, name: str, embedding: list[float], k: int, where: dict | None = None,
+              include_documents: bool = True) -> list[dict]:
+        include = ["metadatas", "distances"]
+        if include_documents:
+            include.append("documents")
         res = self._collection(name).query(query_embeddings=[embedding], n_results=k, where=where,
-                                           include=["documents", "metadatas", "distances"])
+                                           include=include)
+        documents = res.get("documents")
+        if not documents or documents[0] is None:
+            documents = [[None] * len(res["ids"][0])]
         return [_hit(i, d, m, 1.0 - dist)
-                for i, d, m, dist in zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0])]
+                for i, d, m, dist in zip(res["ids"][0], documents[0],
+                                         res["metadatas"][0], res["distances"][0])]
 
     def query_many(self, name: str, embeddings: list[list[float]], k: int,
                    where: dict | None = None) -> list[list[dict]]:

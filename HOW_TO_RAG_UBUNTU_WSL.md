@@ -177,7 +177,15 @@ python scripts/benchmark_retrieval.py --config config.toml --split holdout --out
 python scripts/benchmark_retrieval.py --config config.toml --split holdout --include-safe-pairs --output reports/retrieval-holdout-pairs.json
 ```
 
-Komut, `benchmark/src/` içindeki `VULN` işaretlerinden test sorguları üretir ve doğru CWE ailesinden kod örneği bulma başarısını dense, BM25 ve hibrit aramada `Recall@k` / MRR ile raporlar. `--include-safe-pairs`, manifestteki hedef CWE'si belli safe fixture'ları da sorgu olarak ekler; `target_kind_recall@k` doğru CWE ailesi yanında safe/vulnerable örnek türünün de eşleşmesini ister. Bu metadata proxy'si elle relevance judgement yerine geçmez. Dosya bazlı `dev`/`holdout` ayrımı `benchmark/splits.json` içindedir. RAG ayarını dev üzerinde karşılaştırın; holdout'a nihai ölçümden önce bakıp parametre seçmeyin. Çalıştırmadan önce config'teki embedding modelinin mevcut ChromaDB indeksini oluşturan modelle aynı olduğundan emin olun; uyuşmazsa `ingest` işlemini seçtiğiniz modelle tekrar çalıştırın. Bu, yalnızca retrieval katmanını ölçer; uçtan uca tarama benchmarkı yerine geçmez.
+Komut, `benchmark/src/` içindeki `VULN` işaretlerinden test sorguları üretir ve doğru CWE ailesinden kod örneği bulma başarısını dense, BM25 ve hibrit aramada `Recall@k` / MRR ile raporlar.
+
+Aynı benchmarkta sorguyla aynı kodu, bilinen pair'i ve doğrulanmış source group'u dışlayıp ikinci retrieval görünümü almak için (yeni metadata alanlarının indekslenmesi amacıyla önce `ingest --only code_examples` çalıştırın):
+
+```bash
+python scripts/benchmark_retrieval.py --config config.toml --split dev --include-safe-pairs --exclusion-view all --output reports/retrieval-excluded.json
+```
+
+Bu seçenek tüm dil filtresinden geçen adayları arar, self/pair/source-group eşleşmelerini sıralamadan çıkarır ve top-k/RRF'i yeniden hesaplar. Bilinmeyen source-group'lar bağımsız kabul edilmez; doğrulanmış ortak grup yoksa source-group filtresi uygulanmaz. Bu yalnız retrieval teşhisidir ve scanner'ın varsayılan aramasını değiştirmez. `--include-safe-pairs`, manifestteki hedef CWE'si belli safe fixture'ları da sorgu olarak ekler; `target_kind_recall@k` doğru CWE ailesi yanında safe/vulnerable örnek türünün de eşleşmesini ister. Bu metadata proxy'si elle relevance judgement yerine geçmez. Dosya bazlı `dev`/`holdout` ayrımı `benchmark/splits.json` içindedir. RAG ayarını dev üzerinde karşılaştırın; holdout'a nihai ölçümden önce bakıp parametre seçmeyin. Çalıştırmadan önce config'teki embedding modelinin mevcut ChromaDB indeksini oluşturan modelle aynı olduğundan emin olun; uyuşmazsa `ingest` işlemini seçtiğiniz modelle tekrar çalıştırın. Bu, yalnızca retrieval katmanını ölçer; uçtan uca tarama benchmarkı yerine geçmez.
 
 Uçtan uca dev/holdout taraması için:
 
