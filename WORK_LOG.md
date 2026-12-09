@@ -279,3 +279,22 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Aynı 50 OWASP CWE-89 dev vakasında paired-RAG tekrarlandı: 22/20/3 TP/FP/FN, F1 0,6567, safe-file FP 20/25. Önceki paired-RAG 25/25/0, F1 0,6667 ve 25 safe FP; no-RAG 21/22/4, F1 0,6176 ve 20 safe FP idi.
 - Vaka bazında beş safe yanlış alarm temizlendi, üç vulnerable doğru alarm kaybedildi. Bu nedenle örnek çeşitliliği / precision-recall tradeoff'u olarak raporlandı; varsayılan retrieval seçimi değiştirilmedi ve genel iyileşme iddiası yapılmadı.
 - Sonraki kabul kapısı plana eklendi: güncel index ile eşleşmiş 200-file tekrar, vaka gerekçesi incelemesi ve bağımsız source-group SQLi ölçümü.
+
+## 2026-12-09 — Guard çifti 200-vaka kabul ölçümü
+
+- Guard çifti ekli güncel index ile 200 dosyalık paired-RAG benchmark GPU'da tamamlandı (993,9 sn; 397.058 prompt tokenı; 339.009 context karakteri).
+- Sabit vaka manifest hash'i önceki no-RAG/RAG koşularıyla aynıdır: `c313cd99bea6332071fe3b96d61ac4698284d721d74aacc7117e7cc783a9c691`; upstream revision aynı `cf1a3e951c25e07dee587d5d6f5474f22f81928c`.
+- Güncel RAG 80/73/20 TP/FP/FN, F1 0,6324, safe-file FP 67 verdi. Önceki paired-RAG 83/78/17, F1 0,6360, safe-file FP 72; no-RAG 79/75/21, F1 0,6220, safe-file FP 67 idi.
+- Sadece sekiz CWE-89 dosyası değişti: beş safe false positive kaldırıldı ve üç vulnerable true positive kaybedildi. Diğer CWE metrikleri aynı kaldı.
+- Karar: aday örneklemenin varsayılanı değiştirmesine yetecek kanıt yok. Rapor ve plan, vaka bazında uzman incelemesi ile bağımsız source-group doğrulamasını sonraki kapı olarak belirtiyor.
+
+
+## 2026-12-09 — Top-k ablation ve korpus adayını geri alma
+
+- Yeni guard çiftiyle aynı 50 SQLi vakasında `top_k_examples=4` denendi. Sonuç top-2 ile aynı: 22/20/3, F1 0,6567, safe-file FP 20. Prompt tokenı 954 ve context 4.506 karakter arttı; üç kaçırılan vulnerable vaka geri gelmedi.
+- Aday, 200-vaka paired-RAG F1'ini 0,6360'tan 0,6324'e indirdi ve üç önceki true positive'i kaybettirdi. Beş safe FP azaldı; ancak güvenlik tarayıcısı için recall kaybı kabul edilmedi.
+- Bu nedenle örnek `data/curated/java.yaml` ana korpusundan çıkarıldı; deney sonuçları ve vaka listeleri RAG raporunda saklandı. Yerel vektör indeksi ana curated veriden yeniden kurulacak.
+
+- Aday çift çıkarıldıktan sonra veri yeniden işlendi ve yalnız code-example index'i yeniden kuruldu: 108 curated pair / 765 embedded örnek. `vulnscan doctor` Ollama, modeller, JSONL sayımları ve iki Chroma koleksiyonunu doğruladı.
+- Geri dönüş kontrolü: aynı 50 CWE-89 dosyasında paired-RAG tekrar 25/25/0, F1 0,6667 ve 25 safe-file FP verdi; önceki baseline ile aynı. Bu, candidate'ın recall düşüren etkisinin ana index'ten kaldırıldığını doğrular; safe FP halen açık iyileştirme konusudur.
+- Top-k=4 ablation rapora eklendi: aynı 22/20/3 ve F1 0,6567, fakat +954 prompt tokenı ve +4.506 context karakteri; FN'ler geri kazanılmadı.

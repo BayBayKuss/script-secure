@@ -435,4 +435,29 @@ CWE-89 trace'lerinde Java JDBC için yalnızca tek genel safe/vulnerable çiftin
 
 Aynı deterministik 25 vulnerable + 25 safe OWASP BenchmarkJava CWE-89 geliştirme örneğindeki paired-RAG tekrarında sonuç **22 TP / 20 FP / 3 FN**, F1 **0,6567**, safe-file FP **20/25** oldu. Önceki paired-RAG koşusu 25/25/0, F1 0,6667 ve 25/25 safe-file FP vermişti; no-RAG koşusu 21/22/4, F1 0,6176 ve 20/25 safe-file FP vermişti. Vaka bazında yeni çift beş önceki safe false positive'i kaldırdı (BenchmarkTest00333, 00592, 01213, 01305, 02637), fakat üç önceki true positive'i kaçırdı (BenchmarkTest00595, 00839, 01718). Böylece paired-RAG'e göre toplam F1 hafif düştü; no-RAG'e göre F1 arttı fakat safe-file FP aynı kaldı.
 
-**Karar:** Yeni çift retrieval korpusunda tutulur, çünkü belirli bir guard/constant-flow örüntüsünü temsil eder; fakat bu deney tek başına varsayılan davranışa geçiş kanıtı değildir. SQLi'de precision lehine / recall aleyhine değişim oluştu. Tam 200 dosyalık paired benchmark ve en az bir bağımsız Java SQLi kaynağı veya source-group holdout üzerinde yeniden ölçmeden bunu genel RAG iyileşmesi saymayın. Metrik, vaka listesi ve retrieval trace yerel `reports/` dizinindedir; büyük/generated çıktı teslim ZIP'ine eklenmez.
+**İlk karar:** Çift, daha geniş benchmark ve hata analizi için geçici olarak ana korpusa eklendi. İlk 50-vaka sonucu precision lehine / recall aleyhine tradeoff gösterdiğinden varsayılan retrieval ayarları değiştirilmedi; geniş kabul ölçümü beklemeye alındı. Sonraki ölçümler §14.1'dedir. Metrik, vaka listesi ve retrieval trace yerel `reports/` dizinindedir; generated çıktılar teslim ZIP'ine eklenmez.
+
+### Aynı korpus değişikliğinin 200 dosyalık ölçümü
+
+Yeni indeksle aynı OWASP vaka manifesti tekrar çalıştırıldı. Manifest hash'i önceki 200 dosyalık koşuyla aynı: `c313cd99bea6332071fe3b96d61ac4698284d721d74aacc7117e7cc783a9c691` (200 satır); upstream dataset revision yine `cf1a3e951c25e07dee587d5d6f5474f22f81928c`. Güncel rapor commit `4153fe35b7a08a35dd852ee36eef2fceeeff7c08`, temiz tracked tree ve config hash `97a0065cf2f215587e1304b6308157dc6032b2abfa4d3c803bd62be8ba88d8ee` ile kaydedildi.
+
+| Profil | TP / FP / FN | F1 | Safe-file FP / 100 | Prompt tokenı | Context karakteri | Süre |
+|---|---:|---:|---:|---:|---:|---:|
+| Önceki index, no-RAG | 79 / 75 / 21 | 0,6220 | 67 | 327.201 | 0 | 1.125,8 sn |
+| Önceki index, paired RAG | 83 / 78 / 17 | 0,6360 | 72 | 391.162 | 311.357 | 1.221,9 sn |
+| Guard çifti ekli index, paired RAG | 80 / 73 / 20 | 0,6324 | 67 | 397.058 | 339.009 | 993,9 sn |
+
+Önceki paired-RAG'e kıyasla tüm sekiz değişen dosya CWE-89'dadır: beş güvenli dosyanın alarmı kalktı (FP -5), fakat üç açık dosyanın tespiti de kayboldu (TP -3; FN +3). CWE-22/78/79 ölçümleri değişmedi. Güncel paired-RAG, eski paired-RAG F1'ini 0,0036 geride bıraktı; no-RAG'e kıyasla F1 +0,0104 ve TP +1, FP -2, FN -1 verdi, fakat toplam safe-file FP no-RAG ile aynı 67 kaldı. Prompt tokenı önceki RAG'e göre 5.896 arttı. Bu nedenle yeni çiftin etkisi tutarlı bir precision/recall tradeoff'udur; genel RAG iyileştirmesi veya varsayılanı değiştirme kanıtı değildir. Tek bir sabit sample'da ölçüm yapıldı; sonuçlar geliştirme verisidir.
+
+200 dosyalık güncel JSON, vaka manifesti ve retrieval trace yalnız yerel `reports/` altındadır. Trace'te değişen sekiz vakanın retrieval ve finding gerekçesi incelenecek; ardından yeni bir source-group holdout gerekir. Ölçüm raporunun tam yolu `reports/owasp_java_25perclass_20261209-025300_rag.json` olarak kaydedildi.
+
+
+### Top-4 retrieval ablation ve adayın reddi
+
+Yeni çift mevcutken yalnızca `top_k_examples` 2'den 4'e çıkarılarak aynı 50 CWE-89 vakasında ek paired-RAG koşusu yapıldı. Sonuç yine 22/20/3, F1 0,6567 ve 20 safe-file FP oldu; top-2 aday koşusuna göre context 169.345'ten 173.851 karaktere (+4.506), prompt tokenı 118.712'den 119.666'ya (+954) çıktı. Kayıp üç vulnerable tespit geri gelmedi. Trace'te ek örnekler seçilse de sonuç değişmedi.
+
+Bu nedenle yeni guard çifti `data/curated/java.yaml` ana korpusundan çıkarıldı. Ölçüm ve örnek açıklaması burada deney kaydı olarak kalır; asıl korpus/index varsayılanı 200-vaka benchmark'ında daha iyi F1 veren eski paired-RAG profiline döndürülüyor. Bu, yeni veri fikrinin tuning/dev setinde reddedildiği anlamına gelir; bağımsız veriyle doğrulama olmadan genel bir retrieval kuralı çıkarılmaz.
+
+### Adayı çıkarma sonrası geri dönüş doğrulaması
+
+Ana korpus 108 curated pair / 765 code-example kaydıyla yeniden kurulduktan sonra aynı 50 CWE-89 vakası tekrar çalıştırıldı. Güncel paired-RAG sonucu **25/25/0**, F1 **0,6667**, safe-file FP **25/25**; önceki paired-RAG ablation'ıyla aynı. Böylece kötü tradeoff yaratan deney çifti ana indeks davranışından çıkarıldı. Bu, safe false-positive sorununu çözmez; yalnızca ölçülmüş recall kaybı olmayan mevcut profile geri dönüldüğünü doğrular.
