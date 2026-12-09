@@ -384,3 +384,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - Retrieval benchmark gained `--exclusion-view self|pair|source-group|all`. It searches the full language-filtered pool for this diagnostic, filters before top-k, and recomputes dense/BM25/RRF rankings. Existing default benchmark top-k behavior and scanner defaults remain unchanged. Metadata-only dense queries avoid fetching documents for the diagnostic pool.
 - Rebuilt only an isolated ignored index: 767/767 code-example records carried constructed provenance metadata; the main index was not touched. Re-ran the 109-query dev set. Exclusions were self=0, pair=0, source-group=0; 4x-BM25 RRF target-kind Recall@1/3/5 remained 0.422/0.587/0.688, matching the established baseline. Sixteen queries had verified group IDs; fourteen legacy query fixtures have unknown upstream provenance. This is only an identifier-based diagnostic, not proof of corpus-wide source independence.
 - Updated the plan, report, tutorial, and delivery ZIP. Human relevance labels remain pending; no retrieval ranking/configuration was changed. `py_compile` and `git diff --check` passed; test suite and browser interaction checks were not run.
+
+
+## 2026-12-09 — Retrieval review draft integrity
+
+- Found that retrieval review UI imports replaced both reviewer objects wholesale, allowing blank ratings in an imported export to erase existing local ratings. Its storage key also used only row count, so a different 50-query packet could load a stale draft.
+- UI now hashes canonical packet content into the localStorage namespace, validates query/candidate IDs before reusing a draft, and migrates the legacy draft only when the full ordered ID structure matches. Import rejects packet mismatches and merges only non-empty reviewer fields/notes and adjudicated values.
+- The current on-disk 50-query worksheet still has 0 rated candidates. Existing browser drafts are not deleted; browser behavior itself was not manually tested. This fixes annotation workflow reliability but does not complete human relevance review or establish a RAG quality gain.

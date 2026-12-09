@@ -6,6 +6,7 @@ ignored reports/ and share it only with project reviewers.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,7 +20,10 @@ def render(rows: list[dict], previews: list[dict]) -> str:
     for row in rows:
         if row["query_id"] not in preview_by_id:
             raise ValueError(f"missing code preview for query {row['query_id']}")
-    payload = json.dumps({"rows": rows, "previews": preview_by_id}, ensure_ascii=False)
+    packet = {"rows": rows, "previews": preview_by_id}
+    packet_json = json.dumps(packet, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    packet_id = hashlib.sha256(packet_json.encode("utf-8")).hexdigest()
+    payload = json.dumps({**packet, "packet_id": packet_id}, ensure_ascii=False)
     payload = payload.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     return TEMPLATE.replace("__DATA__", payload)
 
@@ -60,9 +64,10 @@ textarea{width:100%;min-height:66px;background:#0b1015;color:inherit;border:1px 
 </main>
 <script>
 const initial=__DATA__;
-const key='script-secure-retrieval-review-v1';
+const key='script-secure-retrieval-review-v2:'+initial.packet_id;
 let state=initial.rows;
-try{const saved=localStorage.getItem(key);if(saved){const prior=JSON.parse(saved);if(prior.length===state.length)state=prior;}}catch(e){}
+function samePacket(prior){return Array.isArray(prior)&&prior.length===state.length&&prior.every((r,i)=>r.query_id===state[i].query_id&&Array.isArray(r.candidates)&&r.candidates.length===state[i].candidates.length&&r.candidates.every((c,j)=>c.candidate_id===state[i].candidates[j].candidate_id))}
+try{let saved=localStorage.getItem(key);if(saved){const prior=JSON.parse(saved);if(samePacket(prior))state=prior;}else{saved=localStorage.getItem('script-secure-retrieval-review-v1');if(saved){const legacy=JSON.parse(saved);if(samePacket(legacy)){state=legacy;localStorage.setItem(key,JSON.stringify(state));}}}}catch(e){}
 const preview=initial.previews;
 const $=id=>document.getElementById(id);
 let qi=0,ci=0;
@@ -99,7 +104,7 @@ function rebuild(){const qsel=$('query');qsel.replaceChildren();state.forEach((r
 $('query').onchange=e=>{qi=Number(e.target.value);ci=0;rebuild()};$('candidate').onchange=e=>{ci=Number(e.target.value);draw()};$('reviewer').onchange=draw;
 $('prev').onclick=()=>{if(ci>0)ci--;else if(qi>0){qi--;ci=state[qi].candidates.length-1}rebuild()};$('next').onclick=()=>{if(ci+1<state[qi].candidates.length)ci++;else if(qi+1<state.length){qi++;ci=0}rebuild()};
 $('export').onclick=()=>{const blob=new Blob([state.map(r=>JSON.stringify(r)).join('\n')+'\n'],{type:'application/x-ndjson'});const a=el('a',{href:URL.createObjectURL(blob),download:'retrieval_judgements_reviewed.jsonl'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('import').onclick=()=>$('file').click();$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const incoming=(await file.text()).split(/\r?\n/).filter(Boolean).map(JSON.parse);const byId=new Map(incoming.map(r=>[r.query_id,r]));for(const row of state){const other=byId.get(row.query_id);if(!other)continue;const candidates=new Map(other.candidates.map(c=>[c.candidate_id,c]));for(const c of row.candidates){const match=candidates.get(c.candidate_id);if(!match)continue;for(const reviewer of ['reviewer_1','reviewer_2'])if(match.reviews?.[reviewer])c.reviews[reviewer]=match.reviews[reviewer];if(match.adjudicated_mechanism_relevance!==null)c.adjudicated_mechanism_relevance=match.adjudicated_mechanism_relevance;if(match.adjudicated_kind_match!==null)c.adjudicated_kind_match=match.adjudicated_kind_match;if(match.reviewer_note)c.reviewer_note=match.reviewer_note}}persist();rebuild();$('save-status').textContent='Imported and merged review JSONL.'}catch(err){$('save-status').textContent='Import failed: '+err.message}};
+ $('import').onclick=()=>$('file').click();$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const incoming=(await file.text()).split(/\r?\n/).filter(Boolean).map(JSON.parse);if(incoming.length!==state.length)throw new Error('Different query packet; import rejected.');const byId=new Map(incoming.map(r=>[r.query_id,r]));if(byId.size!==state.length||state.some(r=>!byId.has(r.query_id)))throw new Error('Query IDs do not match this review packet.');for(const row of state){const other=byId.get(row.query_id);if(!Array.isArray(other.candidates))throw new Error('Candidate list missing.');const candidates=new Map(other.candidates.map(c=>[c.candidate_id,c]));if(candidates.size!==row.candidates.length||row.candidates.some(c=>!candidates.has(c.candidate_id)))throw new Error('Candidate IDs do not match this review packet.');for(const c of row.candidates){const match=candidates.get(c.candidate_id);for(const reviewer of ['reviewer_1','reviewer_2']){const incomingReview=match.reviews?.[reviewer];if(!incomingReview)continue;const current=c.reviews[reviewer];if(incomingReview.mechanism_relevance!==null&&incomingReview.mechanism_relevance!==undefined)current.mechanism_relevance=incomingReview.mechanism_relevance;if(typeof incomingReview.kind_match==='boolean')current.kind_match=incomingReview.kind_match;if(incomingReview.note)current.note=incomingReview.note}if(match.adjudicated_mechanism_relevance!==null&&match.adjudicated_mechanism_relevance!==undefined)c.adjudicated_mechanism_relevance=match.adjudicated_mechanism_relevance;if(typeof match.adjudicated_kind_match==='boolean')c.adjudicated_kind_match=match.adjudicated_kind_match;if(match.reviewer_note)c.reviewer_note=match.reviewer_note}}persist();rebuild();$('save-status').textContent='Imported and merged review JSONL; blank fields did not replace existing ratings.'}catch(err){$('save-status').textContent='Import failed: '+err.message}finally{$('file').value=''}};
 rebuild();
 </script>
 </html>'''
