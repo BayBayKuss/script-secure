@@ -398,3 +398,10 @@ Bu dosya proje çalışmaları için kronolojik kayıt tutar. Yeni kayıtları s
 - `prepare_retrieval_judgements.py` now fingerprints query code and verifies the full query/candidate ID set plus candidate-code hashes before preserving reviewer labels during regeneration.
 - Same-packet regeneration carries reviewer ratings, notes and adjudication fields forward. A changed packet with existing annotations fails before either preview or sheet is overwritten; an explicit `--force-overwrite` is required to discard labels. Old unannotated sheets can be regenerated, and preview/sheet paths cannot alias.
 - Static compilation and diff checks passed. No retrieval scores or human labels changed; the current sheet remains a zero-rating pilot. Test suite/browser interaction was not run.
+
+
+## 2026-12-09 — Cluster-aware relevance evaluation
+
+- Audited the current local review sheet: 50 queries (25 vulnerable / 25 safe), 361 pooled candidates, and only 11 distinct `case_group_id` clusters. Language availability is uneven (Ruby has two queries, both CWE-639); scores will need per-cell counts and must not claim 50 independent examples. The sheet remains unannotated.
+- `score_retrieval_judgements.py` now distinguishes unweighted and ordinal linear/quadratic weighted Cohen's kappa for mechanism relevance, and calculates binary kind-match kappa. For fully adjudicated sheets it will add deterministic paired method-difference intervals by resampling case groups; it suppresses those intervals while any labels are missing. The report explicitly limits these exploratory intervals to fixture-group uncertainty.
+- `py_compile` and `git diff --check` passed. No human labels, rankings, model settings, or retrieval metrics were changed; tests were not run.

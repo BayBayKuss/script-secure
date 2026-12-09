@@ -604,3 +604,10 @@ The local retrieval review UI now derives its browser storage namespace from a S
 ### Judgement sheet regeneration safeguards (2026-12-09)
 
 `prepare_retrieval_judgements.py` previously rewrote both the code preview and code-free rating sheet without checking whether reviewers had entered labels. It now stores a query-code hash in each sheet row and validates the exact query IDs, candidate IDs, and candidate-code hashes before carrying annotations into a regenerated sheet. If the old sheet has annotations but the packet differs, the command stops before writing either output; `--force-overwrite` is required to discard those labels deliberately. Unannotated legacy sheets can be refreshed. Preview and sheet output paths must differ. This protects review work; it does not supply or score human labels.
+
+
+### Review-set clustering and uncertainty reporting (2026-12-09)
+
+A local audit of the prepared relevance sheet found 50 queries (25 vulnerable, 25 safe), 361 pooled candidate records, but only 11 distinct `case_group_id` clusters. Several safe/vulnerable queries intentionally share a controlled pair/group, so 50 must not be presented as 50 independent examples. The language/CWE quotas are balanced within available dev metadata but the seven language totals are uneven (Ruby has only two queries, both CWE-639); per-cell counts need to accompany scores.
+
+The relevance scorer now reports unweighted and linear/quadratic weighted Cohen's kappa for the ordinal 0–3 mechanism ratings, plus binary kind-match kappa. Once every candidate label is adjudicated, it also computes paired method-difference intervals with a deterministic bootstrap resampling `case_group_id` clusters. It withholds these intervals for incomplete labels and identifies them as exploratory fixture-group uncertainty, not repository-level generalization. No labels or retrieval scores were created by this update.
