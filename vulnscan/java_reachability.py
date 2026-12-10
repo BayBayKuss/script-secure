@@ -320,15 +320,25 @@ def find_statically_safe_java_sql_methods(source: str) -> list[tuple[int, int]]:
             for variable in prepared_statements:
                 variable_assignments = [match for match in assignments
                                         if match.group(1) == variable]
-                safe_constructions = 0
+                construction_positions = []
                 for call in calls:
                     if call.group("name") != "prepareStatement":
                         continue
                     prefix = body_mask[:call.start()]
                     assignment = re.search(r"([A-Za-z_$][\w$]*)\s*=\s*$", prefix)
                     if assignment and assignment.group(1) == variable:
-                        safe_constructions += 1
-                if len(variable_assignments) != safe_constructions:
+                        construction_positions.append(call.start())
+                if not construction_positions:
+                    safe = False
+                    break
+                first_construction = min(construction_positions)
+                null_initializers = 0
+                for assignment in variable_assignments:
+                    rhs = body_source[assignment.end():]
+                    if (assignment.start() < first_construction
+                            and re.match(r"\s*null\s*;", rhs)):
+                        null_initializers += 1
+                if len(variable_assignments) != len(construction_positions) + null_initializers:
                     safe = False
                     break
         if safe:

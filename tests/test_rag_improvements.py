@@ -20,12 +20,18 @@ class JavaConstantBranchTests(unittest.TestCase):
         job = SimpleNamespace(language="java", rel="Example.java",
                               statically_safe_sql_methods=[(10, 20)])
         findings = [
-            SimpleNamespace(cwe="CWE-89", file="Example.java", line=15),
-            SimpleNamespace(cwe="CWE-89", file="Example.java", line=21),
-            SimpleNamespace(cwe="CWE-78", file="Example.java", line=15),
-            SimpleNamespace(cwe="CWE-89", file="Other.java", line=15),
+            SimpleNamespace(cwe="CWE-89", title="SQL finding", explanation="", file="Example.java", line=15),
+            SimpleNamespace(cwe="CWE-94", title="SQL Injection", explanation="Input enters SQL.",
+                            file="Example.java", line=16),
+            SimpleNamespace(cwe="CWE-94", title="Code Injection", explanation="Executes code.",
+                            file="Example.java", line=17),
+            SimpleNamespace(cwe="CWE-89", title="SQL finding", explanation="", file="Example.java", line=21),
+            SimpleNamespace(cwe="CWE-78", title="Path Traversal", explanation="File path traversal.",
+                            file="Example.java", line=15),
+            SimpleNamespace(cwe="CWE-89", title="SQL finding", explanation="", file="Other.java", line=15),
         ]
-        self.assertEqual(filter_statically_safe_java_sql_findings(findings, [job]), findings[1:])
+        self.assertEqual(filter_statically_safe_java_sql_findings(findings, [job]),
+                         [findings[2], findings[3], findings[4], findings[5]])
 
     def test_static_sql_proof_accepts_literal_and_parameterized_queries(self):
         source = '''class Demo {
@@ -40,6 +46,29 @@ class JavaConstantBranchTests(unittest.TestCase):
 }
 '''
         self.assertEqual(len(find_statically_safe_java_sql_methods(source)), 2)
+
+    def test_static_sql_proof_accepts_null_initialized_statement_before_binding(self):
+        source = '''class Demo {
+    private void run(Connection connection, String input) throws Exception {
+        PreparedStatement query = null;
+        query = connection.prepareStatement("SELECT * FROM users WHERE name=?");
+        query.setString(1, input);
+        query.executeQuery();
+    }
+}
+'''
+        self.assertEqual(len(find_statically_safe_java_sql_methods(source)), 1)
+
+    def test_static_sql_proof_rejects_null_reassignment_after_construction(self):
+        source = '''class Demo {
+    private void run(Connection connection) throws Exception {
+        PreparedStatement query = connection.prepareStatement("SELECT * FROM users");
+        query = null;
+        query.executeQuery();
+    }
+}
+'''
+        self.assertEqual(find_statically_safe_java_sql_methods(source), [])
 
     def test_static_sql_proof_rejects_dynamic_sql_and_reassigned_statement(self):
         source = '''class Demo {

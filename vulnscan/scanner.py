@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -103,13 +104,21 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
 
 
 def filter_statically_safe_java_sql_findings(findings: list[Finding], jobs: list[Job]) -> list[Finding]:
-    """Remove CWE-89 findings only inside methods with proven-safe SQL sinks."""
+    """Remove SQL-injection findings only inside methods with proven-safe SQL sinks."""
     safe_ranges = {
         job.rel: job.statically_safe_sql_methods
         for job in jobs if job.language == "java" and job.statically_safe_sql_methods
     }
+    def is_sql_injection(finding: Finding) -> bool:
+        if same_family(finding.cwe, "CWE-89"):
+            return True
+        text = f"{finding.title} {finding.explanation}"
+        return bool(re.search(r"\bsql\b", text, re.IGNORECASE)
+                    and re.search(r"\b(?:inject(?:ion|ed|ing)?|enjeksiyon|enjekte)\b",
+                                  text, re.IGNORECASE))
+
     return [finding for finding in findings
-            if not (finding.cwe == "CWE-89" and finding.file in safe_ranges
+            if not (is_sql_injection(finding) and finding.file in safe_ranges
                     and any(start <= finding.line <= end
                             for start, end in safe_ranges[finding.file]))]
 
