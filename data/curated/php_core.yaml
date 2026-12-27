@@ -1,0 +1,188 @@
+- id: "php-core-path-realpath"
+  language: "php"
+  framework: ""
+  cwe: "CWE-22"
+  severity: "high"
+  title: "Download a stored report"
+  vulnerable: |
+    <?php
+    function reportPath(string $name): string {
+        $base = realpath('/srv/reports');
+        $path = realpath($base . '/' . $name); // VULN
+        if ($base === false || $path === false) { throw new RuntimeException(); }
+        return $path;
+    }
+    try { $path = reportPath($_GET['file'] ?? ''); }
+    catch (RuntimeException $e) { http_response_code(404); exit; }
+    header('Content-Type: application/octet-stream');
+    readfile($path);
+  fixed: |
+    <?php
+    function reportPath(string $name): string {
+        $base = realpath('/srv/reports');
+        $path = $base === false ? false : realpath($base . '/' . $name);
+        if ($base === false || $path === false || !str_starts_with($path, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) { throw new RuntimeException(); }
+        return $path;
+    }
+    try { $path = reportPath($_GET['file'] ?? ''); }
+    catch (RuntimeException $e) { http_response_code(404); exit; }
+    header('Content-Type: application/octet-stream');
+    readfile($path);
+  explanation: "A resolved path can escape the reports directory."
+  exploit: "Request file=../../etc/passwd."
+  fix: "Check the canonical path against the canonical directory and separator."
+
+- id: "php-core-invoice-query"
+  language: "php"
+  framework: "laravel"
+  cwe: "CWE-639"
+  severity: "high"
+  title: "Find an invoice for the signed-in user"
+  vulnerable: |
+    function invoiceRow($id) {
+        return \Illuminate\Support\Facades\DB::table('invoices')
+            ->where('id', $id)->first(); // VULN
+    }
+    Route::get('/invoices/{id}', function (string $id) {
+        $invoice = invoiceRow($id);
+        abort_if($invoice === null, 404);
+        return response()->json($invoice);
+    })->middleware('auth');
+  fixed: |
+    function invoiceRow($id) {
+        return \Illuminate\Support\Facades\DB::table('invoices')
+            ->where('id', $id)->where('user_id', auth()->id())->first();
+    }
+    Route::get('/invoices/{id}', function (string $id) {
+        $invoice = invoiceRow($id);
+        abort_if($invoice === null, 404);
+        return response()->json($invoice);
+    })->middleware('auth');
+  explanation: "Looking up only the invoice ID exposes other users’ invoices."
+  exploit: "Request another user’s invoice ID."
+  fix: "Include the authenticated user in the query."
+
+- id: "php-core-note-owner"
+  language: "php"
+  framework: "laravel"
+  cwe: "CWE-639"
+  severity: "high"
+  title: "Read a private note"
+  vulnerable: |
+    function findNote(string $id) {
+        return \App\Models\Note::findOrFail($id); // VULN
+    }
+    Route::get('/notes/{id}', function (string $id) {
+        $note = findNote($id);
+        $body = ['body' => $note->body];
+    return response()->json($body);
+    })->middleware('auth');
+  fixed: |
+    function findNote(string $id) {
+        return \App\Models\Note::findOrFail($id);
+    }
+    Route::get('/notes/{id}', function (string $id) {
+        $note = findNote($id);
+        abort_unless((string) $note->user_id === (string) auth()->id(), 403);
+        $body = ['body' => $note->body];
+    return response()->json($body);
+    })->middleware('auth');
+  explanation: "The retrieved note is returned without checking its owner."
+  exploit: "Request another user’s note ID."
+  fix: "Compare the owner with the authenticated user before returning it."
+
+- id: "php-core-catalog-sort"
+  language: "php"
+  framework: ""
+  cwe: "CWE-89"
+  severity: "high"
+  title: "Filter and sort a catalog"
+  vulnerable: |
+    <?php
+    function products(PDO $db, string $category, string $sort): array {
+        $column = $sort;
+        $stmt = $db->prepare("SELECT name, price FROM products WHERE category = ? ORDER BY $column"); // VULN
+        $stmt->execute([$category]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+    header('Content-Type: application/json');
+    echo json_encode(products($pdo, $_GET['category'] ?? '', $_GET['sort'] ?? 'name'));
+  fixed: |
+    <?php
+    function products(PDO $db, string $category, string $sort): array {
+        $column = ['name' => 'name', 'price' => 'price'][$sort] ?? 'name';
+        $stmt = $db->prepare("SELECT name, price FROM products WHERE category = ? ORDER BY $column");
+        $stmt->execute([$category]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+    header('Content-Type: application/json');
+    echo json_encode(products($pdo, $_GET['category'] ?? '', $_GET['sort'] ?? 'name'));
+  explanation: "The sort parameter is inserted into SQL syntax."
+  exploit: "Supply a SQL expression as sort."
+  fix: "Map sort keys to trusted identifiers and bind values."
+
+- id: "php-core-ping-host"
+  language: "php"
+  framework: ""
+  cwe: "CWE-78"
+  severity: "high"
+  title: "Check a host"
+  vulnerable: |
+    <?php
+    function pingHost(string $host): string {
+        $pipes = [];
+        $p = proc_open('ping -c 1 ' . $host, [1 => ['pipe', 'w']], $pipes); // VULN
+        if (!is_resource($p)) { throw new RuntimeException(); }
+        $out = stream_get_contents($pipes[1]);
+        fclose($pipes[1]); proc_close($p);
+        return $out;
+    }
+    header('Content-Type: text/plain');
+    echo pingHost($_GET['host'] ?? '');
+  fixed: |
+    <?php
+    function pingHost(string $host): string {
+        if (!filter_var($host, FILTER_VALIDATE_IP)) { throw new InvalidArgumentException(); }
+        $pipes = [];
+        $p = proc_open(['ping', '-c', '1', $host], [1 => ['pipe', 'w']], $pipes);
+        if (!is_resource($p)) { throw new RuntimeException(); }
+        $out = stream_get_contents($pipes[1]);
+        fclose($pipes[1]); proc_close($p);
+        return $out;
+    }
+    header('Content-Type: text/plain');
+    echo pingHost($_GET['host'] ?? '');
+  explanation: "The shell interprets metacharacters in the host."
+  exploit: "Supply host=127.0.0.1;id."
+  fix: "Validate an IP address and pass an argument array."
+
+- id: "php-core-greeting-html"
+  language: "php"
+  framework: ""
+  cwe: "CWE-79"
+  severity: "medium"
+  title: "Render a greeting"
+  vulnerable: |
+    <?php
+    function greeting(string $name): string {
+        return '<h1>Hello ' . $name . '</h1>'; // VULN
+    }
+    $name = $_GET['name'] ?? 'visitor';
+    header('Content-Type: text/html; charset=UTF-8');
+    echo '<!doctype html><html><body>';
+    echo greeting($name);
+    echo '</body></html>';
+  fixed: |
+    <?php
+    function greeting(string $name): string {
+        return '<h1>Hello ' . htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</h1>';
+    }
+    $name = $_GET['name'] ?? 'visitor';
+    header('Content-Type: text/html; charset=UTF-8');
+    echo '<!doctype html><html><body>';
+    echo greeting($name);
+    echo '</body></html>';
+  explanation: "HTML in the name is interpreted by the browser."
+  exploit: "Supply a script element in name."
+  fix: "Encode the name in its HTML text context."
+

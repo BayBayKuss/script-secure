@@ -1,0 +1,138 @@
+- id: "go-core-order-query"
+  language: "go"
+  framework: "net/http"
+  cwe: "CWE-639"
+  severity: "high"
+  title: "Load an order for a session"
+  vulnerable: |
+    func lookupOrder(ctx context.Context, db *sql.DB, id, user string) (string, error) {
+        var status string
+        err := db.QueryRowContext(ctx, "SELECT status FROM orders WHERE id = ?", id).Scan(&status) // VULN
+        return status, err
+    }
+    func orderHandler(db *sql.DB) http.HandlerFunc {
+        return func(w http.ResponseWriter, r *http.Request) {
+            status, err := lookupOrder(r.Context(), db, r.URL.Query().Get("id"), sessionUser(r))
+            if err != nil { http.NotFound(w, r); return }
+            fmt.Fprint(w, status)
+        }
+    }
+  fixed: |
+    func lookupOrder(ctx context.Context, db *sql.DB, id, user string) (string, error) {
+        var status string
+        err := db.QueryRowContext(ctx, "SELECT status FROM orders WHERE id = ? AND user_id = ?", id, user).Scan(&status)
+        return status, err
+    }
+    func orderHandler(db *sql.DB) http.HandlerFunc {
+        return func(w http.ResponseWriter, r *http.Request) {
+            status, err := lookupOrder(r.Context(), db, r.URL.Query().Get("id"), sessionUser(r))
+            if err != nil { http.NotFound(w, r); return }
+            fmt.Fprint(w, status)
+        }
+    }
+  explanation: "The query returns orders belonging to any user."
+  exploit: "Request another user’s order ID."
+  fix: "Constrain the query by the session user."
+
+- id: "go-core-project-owner"
+  language: "go"
+  framework: "net/http"
+  cwe: "CWE-639"
+  severity: "high"
+  title: "View a project"
+  vulnerable: |
+    func findProject(ctx context.Context, id string) (Project, error) {
+        return projects.Get(ctx, id) // VULN
+    }
+    func projectHandler(w http.ResponseWriter, r *http.Request) {
+        project, err := findProject(r.Context(), r.URL.Query().Get("id"))
+        if err != nil { http.NotFound(w, r); return }
+        w.Header().Set("Content-Type", "application/json")
+        json.NewEncoder(w).Encode(project)
+    }
+  fixed: |
+    func findProject(ctx context.Context, id string) (Project, error) {
+        return projects.Get(ctx, id)
+    }
+    func projectHandler(w http.ResponseWriter, r *http.Request) {
+        project, err := findProject(r.Context(), r.URL.Query().Get("id"))
+        if err != nil { http.NotFound(w, r); return }
+        if project.OwnerID != sessionUser(r) { http.Error(w, "forbidden", http.StatusForbidden); return }
+        w.Header().Set("Content-Type", "application/json")
+        json.NewEncoder(w).Encode(project)
+    }
+  explanation: "The project is returned without an ownership check."
+  exploit: "Request another user’s project ID."
+  fix: "Compare the project owner to the session user."
+
+- id: "go-core-books-sort"
+  language: "go"
+  framework: "net/http"
+  cwe: "CWE-89"
+  severity: "high"
+  title: "List books by category"
+  vulnerable: |
+    func books(ctx context.Context, db *sql.DB, category, sort string) (*sql.Rows, error) {
+        column := sort
+        return db.QueryContext(ctx, "SELECT title FROM books WHERE category = ? ORDER BY "+column, category) // VULN
+    }
+    func booksHandler(db *sql.DB) http.HandlerFunc {
+        return func(w http.ResponseWriter, r *http.Request) {
+            rows, err := books(r.Context(), db, r.URL.Query().Get("category"), r.URL.Query().Get("sort"))
+            if err != nil { http.Error(w, "query failed", 500); return }
+            defer rows.Close()
+            w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+            for rows.Next() { var title string; if rows.Scan(&title) == nil { fmt.Fprintln(w, title) } }
+        }
+    }
+  fixed: |
+    func books(ctx context.Context, db *sql.DB, category, sort string) (*sql.Rows, error) {
+        column := map[string]string{"title": "title", "year": "published_year"}[sort]
+        if column == "" { column = "title" }
+        return db.QueryContext(ctx, "SELECT title FROM books WHERE category = ? ORDER BY "+column, category)
+    }
+    func booksHandler(db *sql.DB) http.HandlerFunc {
+        return func(w http.ResponseWriter, r *http.Request) {
+            rows, err := books(r.Context(), db, r.URL.Query().Get("category"), r.URL.Query().Get("sort"))
+            if err != nil { http.Error(w, "query failed", 500); return }
+            defer rows.Close()
+            w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+            for rows.Next() { var title string; if rows.Scan(&title) == nil { fmt.Fprintln(w, title) } }
+        }
+    }
+  explanation: "The sort value becomes SQL syntax."
+  exploit: "Supply a SQL expression as sort."
+  fix: "Choose an identifier from a map and bind the category."
+
+- id: "go-core-dns-command"
+  language: "go"
+  framework: "net/http"
+  cwe: "CWE-78"
+  severity: "high"
+  title: "Look up an IP address"
+  vulnerable: |
+    func lookupIP(ip string) ([]byte, error) {
+        return exec.Command("sh", "-c", "host " + ip).Output() // VULN
+    }
+    func lookupHandler(w http.ResponseWriter, r *http.Request) {
+        ip := r.URL.Query().Get("ip")
+        out, err := lookupIP(ip)
+        if err != nil { http.Error(w, "lookup failed", 400); return }
+        w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+        w.Write(out)
+    }
+  fixed: |
+    func lookupIP(ip string) ([]byte, error) {
+        if net.ParseIP(ip) == nil { return nil, errors.New("invalid IP") }
+        return exec.Command("host", ip).Output()
+    }
+    func lookupHandler(w http.ResponseWriter, r *http.Request) {
+        ip := r.URL.Query().Get("ip")
+        out, err := lookupIP(ip)
+        if err != nil { http.Error(w, "lookup failed", 400); return }
+        w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+        w.Write(out)
+    }
+  explanation: "The shell evaluates metacharacters in the address."
+  exploit: "Supply ip=127.0.0.1;id."
+  fix: "Validate an IP and execute the program directly with arguments."

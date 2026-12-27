@@ -212,7 +212,7 @@ NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. `doctor` �
 
 ## 11. Temiz kurulumda gözlenenler
 
-27 Aralık 2026'da arşiv boş bir WSL 2 dizininde Ubuntu 24.04, Python 3.12, ChromaDB 1.5.9 ve Ollama 0.16.1 ile denendi. Çevrim içi kaynaklar güncellendikçe kayıt sayıları değişebilir.
+27 Aralık 2026'da arşiv boş bir WSL 2 dizininde Ubuntu 24.04, Python 3.12, ChromaDB 1.5.9 ve Ollama 0.16.1 ile denendi. Çevrim içi kaynaklar güncellendikçe kayıt sayıları değişebilir. Bu denemeden sonra 52 örnek çifti daha eklendi: güncel sürümde `ingest` 878 kod vektörü yazar (717 kaynak örnek ve 161 güvenli karşı örnek). Bilgi tabanı değiştiğinde `build` ve `ingest` yeniden çalıştırılmalıdır.
 
 | Kontrol | Gözlem |
 |---|---|

@@ -1,0 +1,213 @@
+- id: "ruby-core-path-realpath"
+  language: "ruby"
+  framework: "sinatra"
+  cwe: "CWE-22"
+  severity: "high"
+  title: "Serve an archive document"
+  vulnerable: |
+    helpers do
+      def archive_path(name)
+        base = File.realpath('/srv/archive')
+        path = File.realpath(File.join(base, name)) # VULN
+        path
+      end
+    end
+    get '/archive' do
+      send_file archive_path(params.fetch('name', ''))
+    rescue Errno::ENOENT
+      halt 404
+    end
+  fixed: |
+    helpers do
+      def archive_path(name)
+        base = File.realpath('/srv/archive')
+        path = File.realpath(File.join(base, name))
+        halt 403 unless path.start_with?(base.delete_suffix('/') + '/')
+        path
+      end
+    end
+    get '/archive' do
+      send_file archive_path(params.fetch('name', ''))
+    rescue Errno::ENOENT
+      halt 404
+    end
+  explanation: "The resolved path may escape the archive directory."
+  exploit: "Request name=../../etc/passwd."
+  fix: "Check the resolved path against the directory and separator."
+
+- id: "ruby-core-receipt-query"
+  language: "ruby"
+  framework: "rails"
+  cwe: "CWE-639"
+  severity: "high"
+  title: "Look up a receipt"
+  vulnerable: |
+    class ReceiptsController < ApplicationController
+      before_action :authenticate_user!
+      def show
+        receipt = find_receipt(params[:id])
+        render json: receipt
+      end
+      private
+      def find_receipt(id)
+        Receipt.find_by!(id: id) # VULN
+      end
+    end
+  fixed: |
+    class ReceiptsController < ApplicationController
+      before_action :authenticate_user!
+      def show
+        receipt = find_receipt(params[:id])
+        render json: receipt
+      end
+      private
+      def find_receipt(id)
+        Receipt.find_by!(id: id, user_id: current_user.id)
+      end
+    end
+  explanation: "The lookup accepts another user’s receipt ID."
+  exploit: "Request another user’s receipt."
+  fix: "Scope the query to the authenticated user."
+
+- id: "ruby-core-message-owner"
+  language: "ruby"
+  framework: "rails"
+  cwe: "CWE-639"
+  severity: "high"
+  title: "Read a message"
+  vulnerable: |
+    class MessagesController < ApplicationController
+      before_action :authenticate_user!
+      def show
+        message = load_message(params[:id])
+        render json: { body: message.body }
+      end
+      private
+      def load_message(id)
+        Message.find(id) # VULN
+      end
+    end
+  fixed: |
+    class MessagesController < ApplicationController
+      before_action :authenticate_user!
+      def show
+        message = load_message(params[:id])
+        return head :forbidden unless message.user_id == current_user.id
+        render json: { body: message.body }
+      end
+      private
+      def load_message(id)
+        Message.find(id)
+      end
+    end
+  explanation: "The message is returned without verifying ownership."
+  exploit: "Request another user’s message ID."
+  fix: "Compare the owner to the current user before rendering."
+
+- id: "ruby-core-events-sort"
+  language: "ruby"
+  framework: "rails"
+  cwe: "CWE-89"
+  severity: "high"
+  title: "Filter events by city"
+  vulnerable: |
+    class EventsController < ApplicationController
+      def index
+        events = find_events(params[:city], params[:sort])
+        render json: events
+      end
+      private
+      def find_events(city, sort)
+        column = sort.presence || 'name'
+        Event.where('city = ?', city).order(Arel.sql(column)) # VULN
+      end
+    end
+  fixed: |
+    class EventsController < ApplicationController
+      def index
+        events = find_events(params[:city], params[:sort])
+        render json: events
+      end
+      private
+      def find_events(city, sort)
+        column = { 'name' => 'name', 'date' => 'starts_at' }.fetch(sort, 'name')
+        Event.where('city = ?', city).order(Arel.sql(column))
+      end
+    end
+  explanation: "The sort parameter is treated as SQL."
+  exploit: "Supply a SQL expression as sort."
+  fix: "Bind the city and map sort keys to trusted columns."
+
+- id: "ruby-core-host-command"
+  language: "ruby"
+  framework: "sinatra"
+  cwe: "CWE-78"
+  severity: "high"
+  title: "Look up an address"
+  vulnerable: |
+    require 'open3'
+    require 'ipaddr'
+    helpers do
+      def lookup(ip)
+        Open3.capture2("host #{ip}") # VULN
+      end
+    end
+    get '/lookup' do
+      output, status = lookup(params.fetch('ip', ''))
+      halt 400 unless status.success?
+      content_type 'text/plain'
+      output
+    end
+  fixed: |
+    require 'open3'
+    require 'ipaddr'
+    helpers do
+      def lookup(ip)
+        IPAddr.new(ip)
+        Open3.capture2('host', ip)
+      rescue IPAddr::InvalidAddressError
+        halt 400
+      end
+    end
+    get '/lookup' do
+      output, status = lookup(params.fetch('ip', ''))
+      halt 400 unless status.success?
+      content_type 'text/plain'
+      output
+    end
+  explanation: "The shell interprets metacharacters in the address."
+  exploit: "Supply ip=127.0.0.1;id."
+  fix: "Validate the IP and pass separate arguments to the executable."
+
+- id: "ruby-core-greeting-html"
+  language: "ruby"
+  framework: "sinatra"
+  cwe: "CWE-79"
+  severity: "medium"
+  title: "Display a greeting"
+  vulnerable: |
+    require 'cgi'
+    helpers do
+      def greeting(name)
+        "<h1>Hello #{name}</h1>" # VULN
+      end
+    end
+    get '/hello' do
+      content_type 'text/html', charset: 'utf-8'
+      "<!doctype html><html><body>#{greeting(params.fetch('name', 'guest'))}</body></html>"
+    end
+  fixed: |
+    require 'cgi'
+    helpers do
+      def greeting(name)
+        "<h1>Hello #{CGI.escapeHTML(name)}</h1>"
+      end
+    end
+    get '/hello' do
+      content_type 'text/html', charset: 'utf-8'
+      "<!doctype html><html><body>#{greeting(params.fetch('name', 'guest'))}</body></html>"
+    end
+  explanation: "HTML in the name is interpreted by the browser."
+  exploit: "Supply a script element in name."
+  fix: "Escape the name for HTML text."
+

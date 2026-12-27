@@ -101,20 +101,27 @@ Koşuda kullanılan [kaynak sürümü](https://github.com/BayBayKuss/script-secu
 
 ## 27 Aralık 2026: ikinci kontrol ve ipucu sorma adımlarından sonra
 
-Bulguları gizleyebilen statik filtreler varsayılan olarak kapatıldı, HTML çıktısını anlatan CWE-89 etiketleri CWE-79 olarak düzeltildi ve her bulguyu yeniden soran ikinci kontrol adımı eklendi. Son olarak, statik ipucu olan ama bulgu çıkmayan satırları modele tek tek soran bir adım eklendi. Ayarlar yalnızca `dev` kümesiyle yapıldı. Tablodaki koşularda dosya adları nötrdü, model hatası veya kırpılan yanıt yoktu. Tek istisna: "RAG kapalı" koşusunda bir yanıt kırpıldı.
+Bulguları gizleyebilen statik filtreler varsayılan olarak kapatıldı, HTML çıktısını anlatan CWE-89 etiketleri CWE-79 olarak düzeltildi ve her bulguyu yeniden soran ikinci kontrol adımı eklendi. Son olarak, statik ipucu olan ama bulgu çıkmayan satırları modele tek tek soran bir adım eklendi. Ayarlar yalnızca `dev` kümesiyle yapıldı. Tablodaki koşularda dosya adları nötrdü, model hatası veya kırpılan yanıt yoktu. İki istisna: "İkinci kontrol açık, RAG kapalı" ve "161 örnek çifti (varsayılan)" koşularında birer yanıt kırpıldı.
 
 | Küme | Sürüm | TP | FP | FN | Precision | Recall | F1 | Yanlış alarm alan güvenli dosya |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | dev | İkinci kontrol kapalı | 70 | 39 | 12 | 0,642 | 0,854 | 0,733 | 28 / 42 |
 | dev | İkinci kontrol açık | 68 | 14 | 14 | 0,829 | 0,829 | 0,829 | 11 / 42 |
 | dev | İkinci kontrol açık, RAG kapalı | 68 | 8 | 14 | 0,895 | 0,829 | 0,861 | 6 / 42 |
-| dev | **İkinci kontrol ve ipucu sorma açık (varsayılan)** | 73 | 17 | 9 | 0,811 | 0,890 | 0,849 | 11 / 42 |
+| dev | İkinci kontrol ve ipucu sorma açık, eski 109 örnek çifti | 73 | 17 | 9 | 0,811 | 0,890 | 0,849 | 11 / 42 |
+| dev | Aynı ayarlar, RAG kapalı | 74 | 17 | 8 | 0,813 | 0,902 | 0,855 | 11 / 42 |
+| dev | **Aynı ayarlar, 161 örnek çifti (varsayılan)** | 72 | 15 | 10 | 0,828 | 0,878 | 0,852 | 11 / 42 |
+| dev | 161 örnek çifti, konu tabanlı arama (alınmadı) | 72 | 18 | 10 | 0,800 | 0,878 | 0,837 | 14 / 42 |
 | holdout (regresyon) | İkinci kontrol açık, ipucu sorma yok | 44 | 11 | 1 | 0,800 | 0,978 | 0,880 | 11 / 45 |
+| holdout (regresyon) | İpucu sorma açık, eski 109 örnek çifti | 44 | 11 | 1 | 0,800 | 0,978 | 0,880 | 10 / 45 |
 
 - İkinci kontrol `dev` kümesinde 27 bulguyu eledi. Bunların 25'i yanlış alarm, 2'si gerçek açıktı.
 - İpucu sorma adımı `dev` kümesinde 6 gerçek açık yakaladı ve taramayı yaklaşık 2 dakika uzattı.
 - Genişletilmiş ipucu kuralları da denendi (F1 0,847). Kazanç getirmediği için alınmadı.
-- RAG bu küçük kümede doğruluğu artırmadı. RAG karşılaştırması ipucu sorma adımından önceki sürümle yapıldı.
+- RAG bu küçük kümede doğruluğu ölçülebilir biçimde artırmadı. RAG açık ve kapalı koşular arasındaki fark birkaç bulgudur ve sonuçlar pratikte eşittir.
+- Bilgi tabanına dokuz dil için 52 yeni açık/güvenli örnek çifti eklendi (109'dan 161'e). Yazarlara benchmark dosyalarını açmamaları söylendi. Her çifti yazandan farklı bir yapay zekâ modeli inceledi. Eski holdout dosyalarına çok benzeyen iki Go çifti çıkarıldı. Yanlış alarm 17'den 15'e indi, kaçan açık 9'dan 10'a çıktı. Bu fark bir iyileşme kanıtı sayılmaz.
+- Statik ipucu olmayan dosyalara konuya göre örnek getiren arama denendi. Yanlış alarmı artırdığı için alınmadı.
+- 161 çiftli sürüm eski holdout kümesinde yeniden ölçülmedi.
 - Holdout sonuçları daha önce incelendiği için bu satır bağımsız final skoru değildir.
 - Ölçümler bench ile aynı puanlamayı ve nötr adları kullanan ayrı bir betikle alındı. `bench` koşularında dosya sırası farklı olduğundan küçük farklar görülebilir.
 

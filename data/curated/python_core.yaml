@@ -1,0 +1,259 @@
+# Curated vulnerable / fixed pairs - Python core access-control and injection patterns (Flask, FastAPI, Django).
+# `# VULN` marks the vulnerable line(s); markers are stripped before the code is used anywhere.
+
+- id: python-core-path-django-manual
+  language: python
+  framework: django
+  cwe: CWE-22
+  severity: high
+  title: Django manual preview joins a query parameter to the document root
+  vulnerable: |
+    MANUALS_ROOT = (settings.BASE_DIR / "manuals").resolve()
+
+    def locate_manual(relative_name):
+        candidate = MANUALS_ROOT / relative_name  # VULN
+        if not candidate.is_file():
+            raise Http404("Manual not found")
+        return candidate
+
+    @login_required
+    @require_GET
+    def manual_preview(request):
+        manual = locate_manual(request.GET.get("doc", "index.txt"))
+        text = manual.read_text(encoding="utf-8")
+        return HttpResponse(text, content_type="text/plain; charset=utf-8")
+  fixed: |
+    MANUALS_ROOT = (settings.BASE_DIR / "manuals").resolve()
+
+    def locate_manual(relative_name):
+        candidate = (MANUALS_ROOT / relative_name).resolve()
+        if not candidate.is_relative_to(MANUALS_ROOT) or not candidate.is_file():
+            raise Http404("Manual not found")
+        return candidate
+
+    @login_required
+    @require_GET
+    def manual_preview(request):
+        manual = locate_manual(request.GET.get("doc", "index.txt"))
+        text = manual.read_text(encoding="utf-8")
+        return HttpResponse(text, content_type="text/plain; charset=utf-8")
+  explanation: >-
+    The pathlib / operator keeps ../ segments and lets an absolute path replace the root, so any readable
+    file can be returned. Checking is_file() only proves the file exists, not that it lies in the manuals folder.
+  exploit: >-
+    GET /manuals/preview?doc=../../../../etc/passwd
+  fix: >-
+    Resolve the joined path first, then require is_relative_to(root), which compares whole path components.
+
+- id: python-core-idor-fastapi-prescription-query
+  language: python
+  framework: fastapi
+  cwe: CWE-639
+  severity: high
+  title: FastAPI prescription lookup filters by id but not by the patient in the token
+  vulnerable: |
+    async def fetch_prescription(pool: asyncpg.Pool, prescription_id: int):
+        return await pool.fetchrow(
+            "SELECT id, drug, dosage, issued_on FROM prescriptions WHERE id = $1",  # VULN
+            prescription_id,
+        )
+
+    @router.get("/prescriptions/{prescription_id}")
+    async def read_prescription(
+        prescription_id: int,
+        claims: Annotated[dict, Depends(verified_claims)],
+        pool: Annotated[asyncpg.Pool, Depends(get_pool)],
+    ):
+        row = await fetch_prescription(pool, prescription_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Prescription not found")
+        return dict(row)
+  fixed: |
+    async def fetch_prescription(pool: asyncpg.Pool, prescription_id: int, patient_id: int):
+        return await pool.fetchrow(
+            "SELECT id, drug, dosage, issued_on FROM prescriptions WHERE id = $1 AND patient_id = $2",
+            prescription_id,
+            patient_id,
+        )
+
+    @router.get("/prescriptions/{prescription_id}")
+    async def read_prescription(
+        prescription_id: int,
+        claims: Annotated[dict, Depends(verified_claims)],
+        pool: Annotated[asyncpg.Pool, Depends(get_pool)],
+    ):
+        row = await fetch_prescription(pool, prescription_id, int(claims["sub"]))
+        if row is None:
+            raise HTTPException(status_code=404, detail="Prescription not found")
+        return dict(row)
+  explanation: >-
+    The token proves who is calling, but its subject never reaches the query, so any patient can read any
+    prescription. Binding the id prevents SQL injection and does nothing for authorization.
+  exploit: >-
+    Log in as patient 7 and request GET /prescriptions/1, /prescriptions/2, ... to read other patients' records.
+  fix: >-
+    Add the owner column to the WHERE clause and bind it to the subject of the verified token.
+
+- id: python-core-idor-flask-booking-owner
+  language: python
+  framework: flask
+  cwe: CWE-639
+  severity: high
+  title: Flask booking cancellation without comparing the booking guest to the current user
+  vulnerable: |
+    def load_booking(booking_id):
+        booking = db.session.get(Booking, booking_id)  # VULN
+        if booking is None:
+            abort(404)
+        return booking
+
+    @bookings.post("/bookings/<int:booking_id>/cancel")
+    @login_required
+    def cancel_booking(booking_id):
+        booking = load_booking(booking_id)
+        booking.status = "cancelled"
+        db.session.commit()
+        return jsonify(id=booking.id, status=booking.status)
+  fixed: |
+    def load_booking(booking_id):
+        booking = db.session.get(Booking, booking_id)
+        if booking is None:
+            abort(404)
+        if booking.guest_id != current_user.id:
+            abort(403)
+        return booking
+
+    @bookings.post("/bookings/<int:booking_id>/cancel")
+    @login_required
+    def cancel_booking(booking_id):
+        booking = load_booking(booking_id)
+        booking.status = "cancelled"
+        db.session.commit()
+        return jsonify(id=booking.id, status=booking.status)
+  explanation: >-
+    login_required only checks that somebody is signed in. The booking is loaded by a caller-supplied id and
+    changed without checking that it belongs to that user.
+  exploit: >-
+    POST /bookings/1042/cancel with the session of a user who does not own booking 1042
+  fix: >-
+    After loading the object, compare its owner id with current_user.id and abort before any change.
+
+- id: python-core-sqli-flask-sort-column
+  language: python
+  framework: flask
+  cwe: CWE-89
+  severity: high
+  title: Flask catalogue binds the genre but interpolates the sort column
+  vulnerable: |
+    def find_books(genre, sort_key):
+        sql = (
+            "SELECT id, title, published_year FROM books "
+            f"WHERE genre = ? ORDER BY {sort_key} LIMIT 100"  # VULN
+        )
+        return get_db().execute(sql, (genre,)).fetchall()
+
+    @catalogue.get("/books")
+    def list_books():
+        genre = request.args.get("genre", "fiction")
+        rows = find_books(genre, request.args.get("sort", "title"))
+        return jsonify([dict(row) for row in rows])
+  fixed: |
+    SORT_COLUMNS = {"title": "title", "year": "published_year", "pages": "page_count"}
+
+    def find_books(genre, sort_key):
+        column = SORT_COLUMNS.get(sort_key, "title")
+        sql = (
+            "SELECT id, title, published_year FROM books "
+            f"WHERE genre = ? ORDER BY {column} LIMIT 100"
+        )
+        return get_db().execute(sql, (genre,)).fetchall()
+
+    @catalogue.get("/books")
+    def list_books():
+        genre = request.args.get("genre", "fiction")
+        rows = find_books(genre, request.args.get("sort", "title"))
+        return jsonify([dict(row) for row in rows])
+  explanation: >-
+    The genre is bound, but the raw sort parameter becomes SQL text and can hold a subquery whose result
+    changes the row order. With the map, only column names written in the source can reach the query.
+  exploit: >-
+    GET /books?sort=(CASE WHEN (SELECT substr(password_hash,1,1) FROM users LIMIT 1)='a' THEN title ELSE id END)
+  fix: >-
+    Bind values with placeholders and translate the sort key through a fixed dictionary with a default column.
+
+- id: python-core-cmd-fastapi-whois
+  language: python
+  framework: fastapi
+  cwe: CWE-78
+  severity: critical
+  title: FastAPI whois lookup runs a formatted shell string
+  vulnerable: |
+    def run_whois(domain: str) -> str:
+        result = subprocess.run(
+            f"whois {domain}", shell=True, capture_output=True, text=True, timeout=15  # VULN
+        )
+        return result.stdout
+
+    @router.get("/domains/whois")
+    def whois_lookup(domain: str, user: Annotated[User, Depends(current_user)]):
+        return {"domain": domain, "record": run_whois(domain)}
+  fixed: |
+    DOMAIN_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}(\.[a-z0-9][a-z0-9-]{0,62})+", re.IGNORECASE)
+
+    def run_whois(domain: str) -> str:
+        if len(domain) > 253 or not DOMAIN_RE.fullmatch(domain):
+            raise HTTPException(status_code=422, detail="Invalid domain name")
+        result = subprocess.run(
+            ["whois", domain], capture_output=True, text=True, timeout=15
+        )
+        return result.stdout
+
+    @router.get("/domains/whois")
+    def whois_lookup(domain: str, user: Annotated[User, Depends(current_user)]):
+        return {"domain": domain, "record": run_whois(domain)}
+  explanation: >-
+    With shell=True the domain is parsed by /bin/sh, so metacharacters start additional commands. An argument
+    list removes the shell, and the pattern also stops values starting with a dash from being read as options.
+  exploit: >-
+    GET /domains/whois?domain=example.com;id
+  fix: >-
+    Pass a list without shell=True and fully match the value against a pattern whose first character cannot be a dash.
+
+- id: python-core-xss-django-review-list
+  language: python
+  framework: django
+  cwe: CWE-79
+  severity: high
+  title: Django view builds review list items with f-strings
+  vulnerable: |
+    def render_reviews(reviews):
+        return "".join(
+            f"<li><b>{review.nickname}</b> {review.body}</li>"  # VULN
+            for review in reviews
+        )
+
+    @require_GET
+    def product_reviews(request, product_id):
+        product = get_object_or_404(Product, pk=product_id)
+        items = render_reviews(product.reviews.order_by("-created_at")[:50])
+        return HttpResponse(f"<ul class='reviews'>{items}</ul>")
+  fixed: |
+    def render_reviews(reviews):
+        return format_html_join(
+            "",
+            "<li><b>{}</b> {}</li>",
+            ((review.nickname, review.body) for review in reviews),
+        )
+
+    @require_GET
+    def product_reviews(request, product_id):
+        product = get_object_or_404(Product, pk=product_id)
+        items = render_reviews(product.reviews.order_by("-created_at")[:50])
+        return HttpResponse(f"<ul class='reviews'>{items}</ul>")
+  explanation: >-
+    Django escapes automatically only inside templates; an f-string sent through HttpResponse keeps stored
+    markup intact. format_html_join escapes every nickname and body before joining them.
+  exploit: >-
+    Submit a review with the body <img src=x onerror=alert(document.cookie)>
+  fix: >-
+    Render through a template, or use format_html / format_html_join with the values passed as arguments.

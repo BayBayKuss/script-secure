@@ -1,0 +1,287 @@
+# Curated core vulnerable / fixed pairs - TypeScript (NestJS, Express, Fastify).
+# `// VULN` marks the vulnerable line(s); markers are stripped before the code is used anywhere.
+
+- id: typescript-core-path-realpath
+  language: javascript
+  framework: TypeScript NestJS
+  cwe: CWE-22
+  severity: high
+  title: Public brochure download resolves user filename without realpath containment
+  vulnerable: |
+    @Controller('brochures')
+    export class BrochuresController {
+      // Public brochures; this directory and its contents are not writable by untrusted users.
+      private readonly brochureDir = '/srv/public/brochures';
+
+      private async resolveBrochurePath(brochureName: string): Promise<string | null> {
+        return path.resolve(this.brochureDir, brochureName); // VULN
+      }
+
+      @Get('download')
+      async downloadBrochure(@Query('file') file: string, @Res() res: Response): Promise<void> {
+        const target = await this.resolveBrochurePath(file ?? '');
+        if (!target) {
+          res.status(400).send('Invalid file');
+          return;
+        }
+        res.sendFile(target);
+      }
+    }
+  fixed: |
+    @Controller('brochures')
+    export class BrochuresController {
+      // Public brochures; this directory and its contents are not writable by untrusted users.
+      private readonly brochureDir = '/srv/public/brochures';
+
+      private async resolveBrochurePath(brochureName: string): Promise<string | null> {
+        const realRoot = await fs.realpath(this.brochureDir);
+        const candidate = path.resolve(realRoot, brochureName);
+        if (!candidate.startsWith(realRoot + path.sep)) return null;
+        const realTarget = await fs.realpath(candidate).catch(() => null);
+        if (!realTarget || !realTarget.startsWith(realRoot + path.sep)) {
+          return null;
+        }
+        return realTarget;
+      }
+
+      @Get('download')
+      async downloadBrochure(@Query('file') file: string, @Res() res: Response): Promise<void> {
+        const target = await this.resolveBrochurePath(file ?? '');
+        if (!target) {
+          res.status(400).send('Invalid file');
+          return;
+        }
+        res.sendFile(target);
+      }
+    }
+  explanation: >-
+    Resolving a query filename directly against a base directory permits parent traversal and symlink escapes outside the brochure folder.
+  exploit: >-
+    An attacker supplies relative directory traversal paths or symlinks to download arbitrary server files.
+  fix: >-
+    Resolve both root and target paths with fs.realpath and verify containment with a trailing path separator boundary.
+
+- id: typescript-core-idor-query-owner
+  language: javascript
+  framework: TypeScript Express
+  cwe: CWE-639
+  severity: high
+  title: Expense query builder lookup omits authenticated owner constraint
+  vulnerable: |
+    async function findExpense(db: Knex, expenseId: number): Promise<ExpenseRecord | undefined> {
+      return db<ExpenseRecord>('expenses')
+        .select('id', 'amount_cents', 'category', 'owner_id')
+        .where({ id: expenseId }) // VULN
+        .first();
+    }
+
+    router.get('/api/expenses/:id', requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
+      const expenseId = Number(req.params.id);
+      const record = await findExpense(db, expenseId);
+      if (!record) {
+        res.status(404).json({ error: 'Expense not found' });
+        return;
+      }
+      res.json(record);
+    });
+  fixed: |
+    async function findExpense(db: Knex, expenseId: number, ownerId: string): Promise<ExpenseRecord | undefined> {
+      return db<ExpenseRecord>('expenses')
+        .select('id', 'amount_cents', 'category', 'owner_id')
+        .where({ id: expenseId, owner_id: ownerId })
+        .first();
+    }
+
+    router.get('/api/expenses/:id', requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
+      const expenseId = Number(req.params.id);
+      const record = await findExpense(db, expenseId, req.session.userId);
+      if (!record) {
+        res.status(404).json({ error: 'Expense not found' });
+        return;
+      }
+      res.json(record);
+    });
+  explanation: >-
+    The Knex query fetches an expense by primary key alone without scoping the lookup to the authenticated session user.
+  exploit: >-
+    An authenticated user iterates over numeric expense identifiers to access other employees' expense records.
+  fix: >-
+    Constrain the query builder predicate with the authenticated owner identifier from the session.
+
+- id: typescript-core-idor-post-fetch
+  language: javascript
+  framework: TypeScript NestJS
+  cwe: CWE-639
+  severity: high
+  title: Support ticket archive handler omits owner comparison after lookup
+  vulnerable: |
+    @UseGuards(AuthGuard('jwt'))
+    @Controller('tickets')
+    export class TicketsController {
+      private async loadTicket(ticketId: string): Promise<SupportTicket> {
+        const ticket = await this.ticketRepo.findById(ticketId);
+        if (!ticket) throw new NotFoundException('Ticket not found');
+        return ticket;
+      }
+
+      @Patch(':ticketId/archive')
+      async archive(@Param('ticketId') ticketId: string, @Req() req: AuthRequest): Promise<SupportTicket> {
+        const ticket = await this.loadTicket(ticketId);
+        return this.ticketRepo.markArchived(ticket.id); // VULN
+      }
+    }
+  fixed: |
+    @UseGuards(AuthGuard('jwt'))
+    @Controller('tickets')
+    export class TicketsController {
+      private async loadTicket(ticketId: string): Promise<SupportTicket> {
+        const ticket = await this.ticketRepo.findById(ticketId);
+        if (!ticket) throw new NotFoundException('Ticket not found');
+        return ticket;
+      }
+
+      @Patch(':ticketId/archive')
+      async archive(@Param('ticketId') ticketId: string, @Req() req: AuthRequest): Promise<SupportTicket> {
+        const ticket = await this.loadTicket(ticketId);
+        if (ticket.reporterId !== req.user.sub) {
+          throw new ForbiddenException('Access denied');
+        }
+        return this.ticketRepo.markArchived(ticket.id);
+      }
+    }
+  explanation: >-
+    The controller fetches the ticket and modifies its state without comparing the ticket reporter against the authenticated caller.
+  exploit: >-
+    An attacker targets another user's ticket identifier to archive support tickets they do not own.
+  fix: >-
+    Verify that the fetched ticket's owner matches the authenticated principal and throw ForbiddenException otherwise.
+
+- id: typescript-core-sqli-filter-and-sort
+  language: javascript
+  framework: TypeScript Fastify
+  cwe: CWE-89
+  severity: critical
+  title: Public event search concatenates actor filter into SQL query
+  vulnerable: |
+    const SORT_MAP = new Map<string, string>([['time', 'created_at'], ['action', 'event_type']]);
+
+    async function queryPublicEvents(pool: Pool, actor: string, sortKey: string): Promise<PublicEvent[]> {
+      const orderCol = SORT_MAP.get(sortKey) ?? 'created_at';
+      const sql = `SELECT id, actor, event_type, created_at FROM public_events WHERE actor = '${actor}' ORDER BY ${orderCol} DESC`; // VULN
+      const result = await pool.query<PublicEvent>(sql);
+      return result.rows;
+    }
+
+    fastify.get<{ Querystring: { actor?: string; sort?: string } }>('/events', async (req) => {
+      const actor = req.query.actor ?? '';
+      const sort = req.query.sort ?? 'time';
+      return queryPublicEvents(dbPool, actor, sort);
+    });
+  fixed: |
+    const SORT_MAP = new Map<string, string>([['time', 'created_at'], ['action', 'event_type']]);
+
+    async function queryPublicEvents(pool: Pool, actor: string, sortKey: string): Promise<PublicEvent[]> {
+      const orderCol = SORT_MAP.get(sortKey) ?? 'created_at';
+      const sql = `SELECT id, actor, event_type, created_at FROM public_events WHERE actor = $1 ORDER BY ${orderCol} DESC`;
+      const result = await pool.query<PublicEvent>(sql, [actor]);
+      return result.rows;
+    }
+
+    fastify.get<{ Querystring: { actor?: string; sort?: string } }>('/events', async (req) => {
+      const actor = req.query.actor ?? '';
+      const sort = req.query.sort ?? 'time';
+      return queryPublicEvents(dbPool, actor, sort);
+    });
+  explanation: >-
+    Concatenating the actor filter directly into the SQL literal allows breaking out of the string context despite allow-listing the sort column.
+  exploit: >-
+    An attacker supplies SQL syntax in the actor query parameter to bypass filtering or disclose unauthorized records.
+  fix: >-
+    Bind filter values using parameterized placeholders while mapping sort columns through an explicit allow-list.
+
+- id: typescript-core-cmdi-spawn-args
+  language: javascript
+  framework: TypeScript Express
+  cwe: CWE-78
+  severity: critical
+  title: Git ref lookup builds a shell command string from query input
+  vulnerable: |
+    const execAsync = promisify(exec);
+    // This repository is public.
+    const REPO_DIR = '/srv/repos/catalog';
+
+    async function resolveCommitHash(ref: string): Promise<string> {
+      const { stdout } = await execAsync(`git -C ${REPO_DIR} rev-parse --verify ${ref}`); // VULN
+      return stdout.trim();
+    }
+
+    router.get('/repos/commit', async (req: Request, res: Response): Promise<void> => {
+      const ref = String(req.query.ref ?? 'main');
+      const commit = await resolveCommitHash(ref);
+      res.json({ ref, commit });
+    });
+  fixed: |
+    const execFileAsync = promisify(execFile);
+    // This repository is public.
+    const REPO_DIR = '/srv/repos/catalog';
+
+    async function resolveCommitHash(ref: string): Promise<string> {
+      if (!ref || ref.startsWith('-') || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/.test(ref) || ref.includes('..')) {
+        throw new Error('Invalid git reference');
+      }
+      const { stdout } = await execFileAsync('git', ['-C', REPO_DIR, 'rev-parse', '--verify', ref], { shell: false });
+      return stdout.trim();
+    }
+
+    router.get('/repos/commit', async (req: Request, res: Response): Promise<void> => {
+      const ref = String(req.query.ref ?? 'main');
+      const commit = await resolveCommitHash(ref);
+      res.json({ ref, commit });
+    });
+  explanation: >-
+    Passing an interpolated git command string to a shell lets command separators execute unintended commands.
+  exploit: >-
+    An attacker embeds shell metacharacters in the ref parameter to execute arbitrary commands.
+  fix: >-
+    Reject option-like or invalid references and execute git via execFile with an argument array and shell disabled.
+
+- id: typescript-core-xss-response-encode
+  language: javascript
+  framework: TypeScript Fastify
+  cwe: CWE-79
+  severity: medium
+  title: Unsubscribe confirmation writes raw email address into HTML
+  vulnerable: |
+    function buildConfirmationHtml(email: string): string {
+      return `<section><h1>Unsubscribed</h1><p>Removed ${email} from alerts.</p></section>`; // VULN
+    }
+
+    fastify.get<{ Querystring: { email?: string } }>('/unsubscribe/confirm', async (req, reply) => {
+      const email = req.query.email ?? '';
+      const html = buildConfirmationHtml(email);
+      return reply.type('text/html; charset=utf-8').send(html);
+    });
+  fixed: |
+    function escapeHtml(value: string): string {
+      const entities: Record<string, string> = {
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      };
+      return value.replace(/[&<>"']/g, (ch) => entities[ch]);
+    }
+
+    function buildConfirmationHtml(email: string): string {
+      const safeEmail = escapeHtml(email);
+      return `<section><h1>Unsubscribed</h1><p>Removed ${safeEmail} from alerts.</p></section>`;
+    }
+
+    fastify.get<{ Querystring: { email?: string } }>('/unsubscribe/confirm', async (req, reply) => {
+      const email = req.query.email ?? '';
+      const html = buildConfirmationHtml(email);
+      return reply.type('text/html; charset=utf-8').send(html);
+    });
+  explanation: >-
+    Writing the query parameter directly into the HTML response enables reflected script injection.
+  exploit: >-
+    An attacker distributes a confirmation URL containing embedded HTML or script elements that run in the recipient's browser.
+  fix: >-
+    Escape HTML special characters in the email value before inserting it into the HTML markup.

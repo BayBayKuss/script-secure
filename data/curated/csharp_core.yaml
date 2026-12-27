@@ -1,0 +1,281 @@
+# Curated core vulnerable / fixed pairs - C# (ASP.NET Core).
+# `// VULN` marks the vulnerable line(s); markers are stripped before the code is used anywhere.
+
+- id: csharp-core-path-canonical
+  language: csharp
+  framework: ASP.NET Core
+  cwe: CWE-22
+  severity: high
+  title: Public brochure download combines user filename without canonical boundary check
+  vulnerable: |
+    private static string? ResolveBrochurePath(string rootDir, string fileName)
+    {
+        var candidate = Path.Combine(rootDir, fileName); // VULN
+        return System.IO.File.Exists(candidate) ? candidate : null;
+    }
+
+    [HttpGet("/brochures/download")]
+    public IActionResult DownloadBrochure([FromQuery] string fileName)
+    {
+        // Public brochures; the directory and its ancestors are trusted, and it contains no links.
+        var path = ResolveBrochurePath("/var/app/public-brochures", fileName);
+        if (path is null) return NotFound();
+        return PhysicalFile(path, "application/pdf");
+    }
+  fixed: |
+    private static string? ResolveBrochurePath(string rootDir, string fileName)
+    {
+        if (string.IsNullOrEmpty(fileName) || fileName == "." || fileName == ".." ||
+            fileName.IndexOfAny(new[] { '/', '\\' }) >= 0 || Path.IsPathRooted(fileName))
+            return null;
+        var candidate = Path.Combine(rootDir, fileName);
+        return System.IO.File.Exists(candidate) ? candidate : null;
+    }
+
+    [HttpGet("/brochures/download")]
+    public IActionResult DownloadBrochure([FromQuery] string fileName)
+    {
+        // Public brochures; the directory and its ancestors are trusted, and it contains no links.
+        var path = ResolveBrochurePath("/var/app/public-brochures", fileName);
+        if (path is null) return NotFound();
+        return PhysicalFile(path, "application/pdf");
+    }
+  explanation: >-
+    Path.Combine does not prevent parent directory traversal, rooted path overrides, or symlink escapes outside the brochure directory.
+  exploit: >-
+    An attacker supplies traversal segments or a rooted path to retrieve files outside the brochure folder.
+  fix: >-
+    Accept only a single plain filename and keep the brochure directory and its contents under trusted control, preventing symlink replacement or traversal.
+
+- id: csharp-core-idor-query-tenant
+  language: csharp
+  framework: ASP.NET Core
+  cwe: CWE-639
+  severity: high
+  title: Payroll statement query omits authenticated employee identifier
+  vulnerable: |
+    private Task<PayrollStatement?> LoadStatementAsync(int statementId)
+    {
+        return _db.PayrollStatements.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == statementId); // VULN
+    }
+
+    [Authorize]
+    [HttpGet("/api/payroll/{statementId:int}")]
+    public async Task<IActionResult> GetStatement(int statementId)
+    {
+        var employeeId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(employeeId)) return Unauthorized();
+        var statement = await LoadStatementAsync(statementId);
+        if (statement is null) return NotFound();
+        return Ok(statement);
+    }
+  fixed: |
+    private Task<PayrollStatement?> LoadStatementAsync(int statementId, string employeeId)
+    {
+        return _db.PayrollStatements.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == statementId && s.EmployeeId == employeeId);
+    }
+
+    [Authorize]
+    [HttpGet("/api/payroll/{statementId:int}")]
+    public async Task<IActionResult> GetStatement(int statementId)
+    {
+        var employeeId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(employeeId)) return Unauthorized();
+        var statement = await LoadStatementAsync(statementId, employeeId);
+        if (statement is null) return NotFound();
+        return Ok(statement);
+    }
+  explanation: >-
+    The Entity Framework query looks up payroll statements solely by statement identifier without scoping to the authenticated user claim.
+  exploit: >-
+    An authenticated employee enumerates statement identifiers to view another employee's compensation details.
+  fix: >-
+    Extract the authenticated user identifier from ClaimsPrincipal and include it in the database query predicate.
+
+- id: csharp-core-idor-owner-verify
+  language: csharp
+  framework: ASP.NET Core
+  cwe: CWE-639
+  severity: high
+  title: Webhook deletion omits owner check after fetching record
+  vulnerable: |
+    static Task<WebhookConfig?> FindWebhookAsync(IWebhookStore store, Guid id) =>
+        store.GetByIdAsync(id);
+
+    app.MapDelete("/api/webhooks/{id:guid}", async (Guid id, ClaimsPrincipal user, IWebhookStore store) =>
+    {
+        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+        var webhook = await FindWebhookAsync(store, id);
+        if (webhook is null) return Results.NotFound();
+        await store.RemoveAsync(webhook.Id); // VULN
+        return Results.NoContent();
+    }).RequireAuthorization();
+  fixed: |
+    static Task<WebhookConfig?> FindWebhookAsync(IWebhookStore store, Guid id) =>
+        store.GetByIdAsync(id);
+
+    app.MapDelete("/api/webhooks/{id:guid}", async (Guid id, ClaimsPrincipal user, IWebhookStore store) =>
+    {
+        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+        var webhook = await FindWebhookAsync(store, id);
+        if (webhook is null) return Results.NotFound();
+        if (webhook.OwnerId != userId) return Results.Forbid();
+        await store.RemoveAsync(webhook.Id);
+        return Results.NoContent();
+    }).RequireAuthorization();
+  explanation: >-
+    The Minimal API endpoint retrieves and deletes the webhook configuration without confirming ownership by the authenticated user.
+  exploit: >-
+    An authenticated attacker deletes another user's webhook by sending a request with a target webhook identifier.
+  fix: >-
+    Compare the fetched webhook's OwnerId with the authenticated user claim and return Results.Forbid on mismatch.
+
+- id: csharp-core-sqli-sort-allowlist
+  language: csharp
+  framework: ASP.NET Core
+  cwe: CWE-89
+  severity: high
+  title: Order search interpolates unvalidated sort column in SQL command
+  vulnerable: |
+    private async Task<List<OrderSummary>> QueryOrdersAsync(string status, string sortBy)
+    {
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(
+            $"SELECT id, order_ref, total_cents FROM orders WHERE status = @status ORDER BY {sortBy}", conn); // VULN
+        cmd.Parameters.Add("@status", SqlDbType.NVarChar, 32).Value = status;
+        return await ReadOrdersAsync(cmd);
+    }
+
+    [Authorize]
+    [HttpGet("/api/orders")]
+    public async Task<IActionResult> ListOrders([FromQuery] string status = "open", [FromQuery] string sort = "date")
+    {
+        var orders = await QueryOrdersAsync(status, sort);
+        return Ok(orders);
+    }
+  fixed: |
+    private static readonly Dictionary<string, string> SortColumns = new()
+    {
+        ["date"] = "created_at", ["total"] = "total_cents", ["ref"] = "order_ref"
+    };
+
+    private async Task<List<OrderSummary>> QueryOrdersAsync(string status, string sortBy)
+    {
+        var orderColumn = SortColumns.GetValueOrDefault(sortBy, "created_at");
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(
+            $"SELECT id, order_ref, total_cents FROM orders WHERE status = @status ORDER BY {orderColumn}", conn);
+        cmd.Parameters.Add("@status", SqlDbType.NVarChar, 32).Value = status;
+        return await ReadOrdersAsync(cmd);
+    }
+
+    [Authorize]
+    [HttpGet("/api/orders")]
+    public async Task<IActionResult> ListOrders([FromQuery] string status = "open", [FromQuery] string sort = "date")
+    {
+        var orders = await QueryOrdersAsync(status, sort);
+        return Ok(orders);
+    }
+  explanation: >-
+    While the status filter is parameterized, interpolating the sort parameter directly into ORDER BY exposes the query to SQL injection.
+  exploit: >-
+    An attacker provides arbitrary SQL fragments in the sort parameter to manipulate sorting or infer sensitive data.
+  fix: >-
+    Bind filter parameters with SqlParameter and map the ORDER BY column through a fixed allow-list dictionary.
+
+- id: csharp-core-cmdi-process-arglist
+  language: csharp
+  framework: ASP.NET Core
+  cwe: CWE-78
+  severity: critical
+  title: MIME inspection runs shell command with interpolated upload name
+  vulnerable: |
+    private static Process StartMimeCheck(string fileName)
+    {
+        var psi = new ProcessStartInfo("/bin/sh", $"-c \"file --brief --mime-type /srv/uploads/{fileName}\"") // VULN
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false
+        };
+        return Process.Start(psi)!;
+    }
+
+    [Authorize]
+    [HttpPost("/api/files/mime")]
+    public async Task<IActionResult> InspectMime([FromQuery] string fileName)
+    {
+        using var proc = StartMimeCheck(fileName);
+        var mime = (await proc.StandardOutput.ReadToEndAsync()).Trim();
+        return Ok(new { mime });
+    }
+  fixed: |
+    private static readonly Regex SafeFileName = new("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\z", RegexOptions.Compiled);
+
+    private static Process StartMimeCheck(string fileName)
+    {
+        if (string.IsNullOrEmpty(fileName) || fileName.StartsWith('-') || !SafeFileName.IsMatch(fileName))
+            throw new ArgumentException("Invalid file name.", nameof(fileName));
+        var psi = new ProcessStartInfo("file") { RedirectStandardOutput = true, UseShellExecute = false };
+        psi.ArgumentList.Add("--brief");
+        psi.ArgumentList.Add("--mime-type");
+        psi.ArgumentList.Add("--");
+        psi.ArgumentList.Add(Path.Combine("/srv/uploads", fileName));
+        return Process.Start(psi)!;
+    }
+
+    [Authorize]
+    [HttpPost("/api/files/mime")]
+    public async Task<IActionResult> InspectMime([FromQuery] string fileName)
+    {
+        using var proc = StartMimeCheck(fileName);
+        var mime = (await proc.StandardOutput.ReadToEndAsync()).Trim();
+        return Ok(new { mime });
+    }
+  explanation: >-
+    Invoking /bin/sh with an interpolated filename enables command injection through request input.
+  exploit: >-
+    An attacker supplies shell metacharacters in the filename to execute arbitrary system commands.
+  fix: >-
+    Validate the filename to reject option-like values and pass discrete arguments via ProcessStartInfo.ArgumentList without a shell.
+
+- id: csharp-core-xss-html-encoder
+  language: csharp
+  framework: ASP.NET Core
+  cwe: CWE-79
+  severity: medium
+  title: Status banner endpoint embeds raw service name in HTML
+  vulnerable: |
+    static string BuildBannerHtml(string serviceName)
+    {
+        return $"<div class=\"banner\">Status for {serviceName}</div>"; // VULN
+    }
+
+    app.MapGet("/status/banner", (string service) =>
+    {
+        var html = BuildBannerHtml(service);
+        return Results.Content(html, "text/html; charset=utf-8");
+    });
+  fixed: |
+    static string BuildBannerHtml(string serviceName)
+    {
+        var encoded = HtmlEncoder.Default.Encode(serviceName);
+        return $"<div class=\"banner\">Status for {encoded}</div>";
+    }
+
+    app.MapGet("/status/banner", (string service) =>
+    {
+        var html = BuildBannerHtml(service);
+        return Results.Content(html, "text/html; charset=utf-8");
+    });
+  explanation: >-
+    Returning an unencoded query value directly inside an HTML content response allows reflected script execution.
+  exploit: >-
+    An attacker crafts a banner URL containing active HTML markup that executes in a visitor's browser context.
+  fix: >-
+    Encode untrusted strings with HtmlEncoder.Default.Encode before embedding them in HTML output.
