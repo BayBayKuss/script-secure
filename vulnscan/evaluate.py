@@ -9,6 +9,7 @@ import subprocess
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from rich.console import Console
 from rich.markup import escape
@@ -18,7 +19,7 @@ from .config import ROOT, resolve
 from .cwe_groups import same_family
 from .languages import detect_language
 from .markers import strip_markers
-from .scanner import Scanner
+from .scanner import Scanner, ScanResult
 
 
 def build_cases(cfg: dict) -> dict[str, list[dict]]:
@@ -189,6 +190,46 @@ def _mode(use_rag: bool, use_hints: bool) -> str:
         (use_rag, use_hints)]
 
 
+def _scan_blind(scanner: Scanner, cases: Path, labels: dict[str, list[dict]],
+                trace_path: Path | None) -> ScanResult:
+    """Expose only language, an opaque number and extension to the scanner."""
+    # Alphabetic numbering can encode safe/vulnerable pairs in even/odd IDs.
+    ordered = sorted(labels, key=lambda rel: hashlib.sha256(rel.encode("utf-8")).digest())
+    originals = {}
+    with TemporaryDirectory(prefix="bench-") as directory:
+        root = Path(directory)
+        for number, rel in enumerate(ordered, 1):
+            source = cases / rel
+            alias = f"{detect_language(source)}/file_{number:03d}{source.suffix.lower()}"
+            originals[alias] = rel
+            target = root / alias
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(source, target)
+
+        trace = root / "trace.jsonl" if trace_path else None
+        result = scanner.scan(root, files=[root / alias for alias in originals], retrieval_trace=trace)
+        if trace_path and trace:
+            trace_path.parent.mkdir(parents=True, exist_ok=True)
+            with trace_path.open("w", encoding="utf-8") as output:
+                if trace.exists():
+                    with trace.open(encoding="utf-8") as rows:
+                        for row in rows:
+                            record = json.loads(row)
+                            record["file"] = originals[record["file"]]
+                            output.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    result.target = str(cases)
+    result.files = [originals[path] for path in result.files]
+    for finding in result.findings:
+        finding.file = originals[finding.file]
+    for chunk in result.chunk_stats:
+        chunk["file"] = originals[chunk["file"]]
+    for index, error in enumerate(result.errors):
+        path, sep, detail = error.partition(":")
+        result.errors[index] = originals.get(path, path) + sep + detail
+    return result
+
+
 def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use_hints: bool = True,
                   only: str | None = None, split: str | None = None, console: Console | None = None,
                   retrieval_trace: str | Path | None = None) -> dict:
@@ -207,10 +248,11 @@ def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use
     trace_path = resolve(retrieval_trace) if retrieval_trace else None
     if trace_path and not use_rag:
         raise ValueError("retrieval trace requires RAG to be enabled")
-    result = scanner.scan(cases, files=[cases / rel for rel in labels], retrieval_trace=trace_path)
+    result = _scan_blind(scanner, cases, labels, trace_path)
     metrics = score([f.to_dict() for f in result.findings], labels, cfg["bench"]["line_tolerance"])
     report = {
         "model": scanner.model, "embed_model": result.embed_model, "mode": mode,
+        "filename_policy": "neutral-v1",
         "created": datetime.now().isoformat(timespec="seconds"), "files": len(labels),
         **benchmark_provenance(cfg, labels, split),
         "seconds": result.seconds, "llm_seconds": result.llm_seconds,
