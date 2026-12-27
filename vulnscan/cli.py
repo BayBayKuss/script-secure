@@ -265,8 +265,15 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("compare", help="compare benchmark runs (default: all reports/bench_*.json)")
     p.add_argument("files", nargs="*")
 
+    for name in ("scan", "bench"):
+        sub.choices[name].add_argument("--verify-findings", action=argparse.BooleanOptionalAction, default=None,
+                                       help="second LLM pass that rejects findings blocked by a control in the code "
+                                            "(default: config verify_findings)")
+
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
+    if getattr(args, "verify_findings", None) is not None:
+        cfg["scan"]["verify_findings"] = args.verify_findings
     handlers = {
         "doctor": cmd_doctor, "download": cmd_download, "build": cmd_build, "stats": cmd_stats,
         "ingest": cmd_ingest, "search": cmd_search, "context": cmd_context, "scan": cmd_scan, "bench": cmd_bench,

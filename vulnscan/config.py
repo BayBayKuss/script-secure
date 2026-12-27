@@ -49,6 +49,7 @@ DEFAULTS: dict = {
         "chunk_overlap": 30,
         "max_file_kb": 400,
         "min_confidence": 0.3,
+        "verify_findings": False,     # second LLM pass that rejects findings blocked by a quoted control
         "report_language": "en",
         "exclude_dirs": [".git", "node_modules", "vendor", "venv", ".venv", "__pycache__",
                          "dist", "build", "target", "bin", "obj", "migrations"],
