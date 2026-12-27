@@ -12,6 +12,35 @@ from .prompts import build_messages, findings_schema
 CWE_RE = re.compile(r"CWE[-_ ]?(\d+)", re.I)
 SEVERITIES = ("critical", "high", "medium", "low")
 
+_IDOR_RE = re.compile(r"\bidor\b|insecure direct object reference")
+_HTML_XSS_RE = re.compile(
+    r"\bxss\b"
+    r"|cross[- ]?site\s+scripting"
+    r"|siteler\s+arasi\s+(?:betik|komut\s+dosyasi)"
+    r"|[cç]apraz\s+site\s+(?:betik|komut\s+dosyasi)"
+    r"|\bhtml\s+(?:output|injection|response|markup|content|body|template|rendering|escaping|encoding)"
+    r"|\bhtml\s+(?:[cç]ikti|enjeksiyon|yanit|i[cç]eri[gğk]|ka[cç]i[sş]|kodlama|escape|sayfasina\b)"
+    r"|\b(?:unescaped|unsanitized|unencoded|raw|ham)\s+html\b"
+    r"|\b(?:in|into|to|as)\s+(?:an?\s+|the\s+)?(?:raw\s+|unescaped\s+|unsanitized\s+)?html\s+(?:page|document|string|element|tag)\b"
+    r"|\brender(?:ed|ing|s)?\s+(?:as\s+|in\s+|into\s+)?(?:an?\s+|the\s+)?(?:raw\s+|unescaped\s+)?html\b"
+    r"|\bhtml(?:['’]\w+)?\s+(?:olarak|i[cç]ine)\b"
+    r"|\b(?:innerhtml|outerhtml|dangerouslysetinnerhtml|document\.write)\b"
+    r"|<script\b"
+)
+_HTTP_QUERY_RE = re.compile(r"\bquery[- ]?(?:string|param(?:eter)?)s?\b")    # HTTP wording, not SQL
+_SQL_CONTEXT_RE = re.compile(
+    r"sql"
+    r"|\bquer(?:y|ies|ying|ied)\b"
+    r"|\b(?:execute|raw|create|prepare|native)query\b"
+    r"|\bqueryrow\b"
+    r"|\bsorgu\w*\b"
+    r"|\bdatabase\w*\b"
+    r"|\bveri\s*taban\w*\b"
+    r"|\bdb\b"
+    r"|\b(?:postgres|mariadb|mongodb|jdbc|odbc|orm)\b"
+    r"|\b(?:prepared\s*statement|stored\s+procedure|union\s+select|drop\s+table|where\s+clause)\b"
+)
+
 
 @dataclass
 class Finding:
@@ -43,13 +72,21 @@ def normalize_cwe(value) -> str:
     return f"CWE-{int(text)}" if text.isdigit() else "CWE-UNKNOWN"
 
 
+def _fold_text(text: str) -> str:
+    return text.replace("İ", "i").replace("ı", "i").lower().replace("\u0307", "")
+
+
 def normalize_finding_cwe(item: dict) -> str:
-    """Prefer the specific IDOR weakness when a model emits its obsolete CWE-264 parent."""
+    """Fix specific known CWE mislabellings from the finding's title and explanation."""
     cwe = normalize_cwe(item.get("cwe", ""))
+    description = _fold_text(f"{item.get('title') or ''} {item.get('explanation') or ''}")
     if cwe == "CWE-264":
-        description = f"{item.get('title', '')} {item.get('explanation', '')}"
-        if re.search(r"\bIDOR\b|insecure direct object reference", description, re.IGNORECASE):
+        if _IDOR_RE.search(description):
             return "CWE-639"
+    elif cwe == "CWE-89":
+        if _HTML_XSS_RE.search(description) and not _SQL_CONTEXT_RE.search(
+                _HTTP_QUERY_RE.sub(" ", description)):
+            return "CWE-79"
     return cwe
 
 

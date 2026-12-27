@@ -44,8 +44,180 @@ class ParseTests(unittest.TestCase):
 
     def test_idor_uses_specific_weakness_instead_of_deprecated_parent(self):
         self.assertEqual(normalize_finding_cwe({"cwe": "CWE-264", "title": "IDOR on project"}), "CWE-639")
+        self.assertEqual(
+            normalize_finding_cwe({"cwe": "CWE-264", "title": "Insecure Direct Object Reference"}),
+            "CWE-639",
+        )
         self.assertEqual(normalize_finding_cwe({"cwe": "CWE-264", "title": "Access control issue"}),
                          "CWE-264")
+
+    def test_cwe89_relabelled_to_cwe79_for_clear_html_xss_english(self):
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Untrusted input in HTML output",
+                "explanation": "User input is concatenated directly into the response.",
+            }),
+            "CWE-79",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Reflected XSS",
+                "explanation": "Unsanitized input is echoed back to the browser.",
+            }),
+            "CWE-79",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Cross-site scripting",
+                "explanation": "Input is rendered as raw HTML.",
+            }),
+            "CWE-79",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "cwe_089",
+                "title": "Injection",
+                "explanation": "Untrusted value is inserted into an HTML page without HTML escaping.",
+            }),
+            "CWE-79",
+        )
+
+    def test_cwe89_relabelled_to_cwe79_for_clear_html_xss_turkish(self):
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "HTML çıktısında güvenilmeyen girdi",
+                "explanation": "Kullanıcı girdisi kaçış uygulanmadan HTML yanıtına eklenmektedir.",
+            }),
+            "CWE-79",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Siteler arası betik çalıştırma",
+                "explanation": "Doğrulanmamış veri sayfada gösteriliyor.",
+            }),
+            "CWE-79",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "SİTELER ARASI BETİK ÇALIŞTIRMA",
+                "explanation": "Girdi ham HTML olarak döndürülüyor.",
+            }),
+            "CWE-79",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "HTML Enjeksiyonu",
+                "explanation": "Kullanıcı verisi doğrudan HTML içeriğine yerleştiriliyor.",
+            }),
+            "CWE-79",
+        )
+
+    def test_cwe89_true_sqli_and_ambiguous_unchanged(self):
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "SQL Injection",
+                "explanation": "User input is concatenated into the SQL query.",
+            }),
+            "CWE-89",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "SQL Enjeksiyonu",
+                "explanation": "Kullanıcı girdisi doğrudan veritabanı sorgusuna ekleniyor.",
+            }),
+            "CWE-89",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Untrusted input from HTML form",
+                "explanation": "User input submitted via an HTML form is not validated.",
+            }),
+            "CWE-89",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Injection vulnerability",
+                "explanation": "Untrusted input is concatenated without validation.",
+            }),
+            "CWE-89",
+        )
+
+    def test_http_query_parameter_is_not_sql_context(self):
+        item = {"cwe": "CWE-89", "title": "HTML injection", "explanation": "The query parameter reaches the page."}
+        self.assertEqual(normalize_finding_cwe(item), "CWE-79")
+        item["explanation"] = "The query parameter is concatenated into the query."
+        self.assertEqual(normalize_finding_cwe(item), "CWE-89")
+
+    def test_cwe89_mixed_sql_and_html_unchanged(self):
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Untrusted input in HTML output",
+                "explanation": "User input is interpolated into a SQL query and rendered as HTML.",
+            }),
+            "CWE-89",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "Reflected XSS",
+                "explanation": "Data retrieved from the database is returned in the HTML response.",
+            }),
+            "CWE-89",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "HTML çıktısında güvenilmeyen girdi",
+                "explanation": "Veritabanı sorgusu sonucunda dönen veri HTML çıktısına ekleniyor.",
+            }),
+            "CWE-89",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-89",
+                "title": "HTML Enjeksiyonu",
+                "explanation": "Veri tabanı katmanından gelen girdi HTML içine yazılıyor.",
+            }),
+            "CWE-89",
+        )
+
+    def test_other_cwes_unchanged_for_html_xss_text(self):
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-78",
+                "title": "Untrusted input in HTML output",
+                "explanation": "Reflected XSS in HTML response.",
+            }),
+            "CWE-78",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-94",
+                "title": "HTML çıktısında güvenilmeyen girdi",
+                "explanation": "Siteler arası betik çalıştırma.",
+            }),
+            "CWE-94",
+        )
+        self.assertEqual(
+            normalize_finding_cwe({
+                "cwe": "CWE-22",
+                "title": "HTML injection",
+                "explanation": "Cross-site scripting.",
+            }),
+            "CWE-22",
+        )
 
 
 class FamilyTests(unittest.TestCase):
