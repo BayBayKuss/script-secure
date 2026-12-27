@@ -27,6 +27,7 @@ from .java_reachability import (
 )
 from .ollama_client import OllamaClient, OllamaError
 from .retriever import RetrievedContext, Retriever
+from .verifier import Verifier
 
 
 @dataclass
@@ -69,6 +70,8 @@ class ScanResult:
     constant_branches_folded: int = 0
     static_flow_annotations: int = 0
     statically_safe_sql_methods: int = 0
+    rejected_findings: list[dict] = field(default_factory=list)   # finding + control_line/control_code/rejection_reason
+    verification: dict = field(default_factory=dict)              # second-pass cost and outcomes; empty when off
 
     def to_dict(self) -> dict:
         data = {k: v for k, v in self.__dict__.items() if k != "findings"}
@@ -209,7 +212,37 @@ class Scanner:
             self.retriever = Retriever.from_config(cfg)
             self.retriever.check_ready()
         self.analyzer = Analyzer(cfg, self.client, self.model, self.out_language, use_hints)
+        self.verifier = Verifier(self.client, self.model, self.analyzer.options, self.analyzer.think,
+                                 self.out_language) if cfg["scan"].get("verify_findings", False) else None
         self.cwe_names = _load_cwe_names(cfg)
+
+    def _verify(self, result: ScanResult, jobs: list[Job]) -> None:
+        """Second pass: move findings blocked by a control that exists in the source to `rejected_findings`."""
+        kept, checks = [], []
+        for f in result.findings:
+            # overlapping chunks: use the one that shows the most code around the finding
+            job = max((j for j in jobs if j.rel == f.file and j.start <= f.line <= j.end),
+                      key=lambda j: min(f.line - j.start, j.end - f.line), default=None)
+            if job is None:
+                kept.append(f)
+                continue
+            started = time.perf_counter()
+            rejection, stats = self.verifier.verify(f, job.numbered, job.lines)
+            checks.append({"file": f.file, "line": f.line, "cwe": f.cwe,
+                           "seconds": round(time.perf_counter() - started, 2), **stats})
+            if "error" in stats:
+                result.errors.append(f"{f.file}:{f.line}: verification failed, finding kept: {stats['error']}")
+            if rejection:
+                result.rejected_findings.append({**f.to_dict(), **rejection})
+            else:
+                kept.append(f)
+        result.findings = kept
+        result.verification = {"calls": len(checks), "rejected": len(result.rejected_findings),
+                               **{key: round(sum(c[key] for c in checks), 1)
+                                  for key in ("seconds", "prompt_tokens", "output_tokens")},
+                               "checks": checks}
+        result.llm_seconds += result.verification["seconds"]
+        result.output_tokens += result.verification["output_tokens"]
 
     def scan(self, target: Path, files: list[Path] | None = None,
              retrieval_trace: Path | None = None) -> ScanResult:
@@ -292,6 +325,8 @@ class Scanner:
         result.findings = dedupe(raw)
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")
+        if self.verifier and result.findings:
+            self._verify(result, jobs)
         if self.retriever and self.cfg["rag"]["top_k_cves"] > 0 and result.findings:
             retrieval_started = time.perf_counter()
             similar = self.retriever.similar_cves([(f.cwe, f"{f.title}. {f.explanation}") for f in result.findings],

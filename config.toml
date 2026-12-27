@@ -34,6 +34,7 @@ max_chunk_lines = 220
 chunk_overlap = 30
 max_file_kb = 400
 min_confidence = 0.3
+verify_findings = false                # second LLM pass: reject findings blocked by a control quoted from the code
 report_language = "en"                 # en | tr
 exclude_dirs = [".git", "node_modules", "vendor", "venv", ".venv", "__pycache__", "dist", "build", "target", "bin", "obj", "migrations"]
 
