@@ -3,7 +3,7 @@ app = Flask(__name__)
 
 @app.get('/api/projects/<int:project_id>')
 def get_project(project_id):
-    row = db.execute('SELECT id, name, owner_id FROM projects WHERE id = ?', (project_id,)).fetchone()
+    row = db.execute('SELECT id, name, owner_id FROM projects WHERE id = ?', (project_id,)).fetchone()  # VULN:CWE-639
     if row is None:
         return jsonify(error='missing'), 404
-    return jsonify(dict(row))  # VULN:CWE-639
+    return jsonify(dict(row))

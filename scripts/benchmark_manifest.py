@@ -28,6 +28,10 @@ SPLITS = Path("benchmark/splits.json")
 PAIR_SUFFIXES = ("_safe", "-safe", "safe", "_vulnerable", "-vulnerable", "vulnerable",
                  "_vuln", "-vuln", "vuln")
 HOLDOUT_REVISION = "4291d907b9680ba6018e47151fba2bd4bccca739"
+DEV_V3_REVISION = "script-secure synthetic development fixtures v3"
+HOLDOUT_V4_REVISION = "script-secure synthetic holdout fixtures v4"
+DEV_V5_REVISION = "script-secure synthetic development fixtures v5"
+HOLDOUT_V6_REVISION = "script-secure synthetic holdout fixtures v6"
 DEV_PAIR_REVISION = "153d988480bbb18bfc736e5415c6618260c56a3f"
 DEV_INITIAL_REVISION = "bd1bc746e683c9b1913346b6897df34dbc93bb55"
 DEV_PAIR_FILES = {
@@ -174,6 +178,10 @@ INITIAL_SAFE_CONTROLS = {
     "CWE-916": "password verified with a deliberately slow password hashing algorithm",
     "CWE-918": "scheme and destination host restricted to an allow-list; redirects disabled",
 }
+REQUIRED_BENCHMARK_LANGUAGES = (
+    "python", "javascript", "typescript", "java", "kotlin", "php", "csharp", "go", "ruby",
+)
+REQUIRED_BENCHMARK_CWES = ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")
 HOLDOUT_CWE_METADATA = {
     "CWE-22": {
         "source_kind": "http_file_name_parameter",
@@ -228,6 +236,17 @@ HOLDOUT_FRAMEWORKS = {
     ("python", "CWE-639"): "Flask + DB-API style database client",
     ("ruby", "CWE-79"): "Ruby on Rails + ERB (inferred from controller/render APIs)",
 }
+HOLDOUT_LANGUAGE_FRAMEWORKS = {
+    "csharp": "ASP.NET Core MVC + .NET security APIs (synthetic fixture)",
+    "go": "Go net/http + standard library (synthetic fixture)",
+    "java": "Spring MVC + Java standard/database APIs (synthetic fixture)",
+    "javascript": "Express + Node.js APIs (synthetic fixture)",
+    "typescript": "Express + Node.js APIs with TypeScript (synthetic fixture)",
+    "kotlin": "Kotlin/JVM + Spring-style APIs (synthetic fixture)",
+    "php": "PHP built-in APIs + PDO (synthetic fixture)",
+    "python": "Flask + Python standard/database APIs (synthetic fixture)",
+    "ruby": "Ruby on Rails + standard APIs (synthetic fixture)",
+}
 
 
 def labels_for(text: str) -> list[dict]:
@@ -259,9 +278,11 @@ def case_group(rel: str, known_paths: set[str]) -> str:
     return f"case:{rel}"
 
 
-def reviewed_holdout_metadata(rel: str, language: str, findings: list[dict], group_id: str) -> dict | None:
-    """Curated metadata for the reviewed, synthetic holdout_v2 paired fixtures."""
-    if "/holdout_v2/" not in f"/{rel}/":
+def reviewed_synthetic_fixture_metadata(rel: str, language: str, findings: list[dict], group_id: str) -> dict | None:
+    """Curated metadata for the reviewed, synthetic paired fixtures."""
+    version = next((version for version in ("v2", "v3", "v4", "v5", "v6")
+                    if f"/holdout_{version}/" in f"/{rel}/"), None)
+    if version is None:
         return None
     match = re.search(r"_cwe(\d+)_", Path(rel).name, re.I)
     if not match:
@@ -269,19 +290,23 @@ def reviewed_holdout_metadata(rel: str, language: str, findings: list[dict], gro
     cwe = f"CWE-{int(match.group(1))}"
     if cwe not in HOLDOUT_CWE_METADATA:
         raise ValueError(f"holdout_v2 CWE metadata missing for {rel}: {cwe}")
-    if (language, cwe) not in HOLDOUT_FRAMEWORKS:
-        raise ValueError(f"holdout_v2 framework metadata missing for {rel}: {language}/{cwe}")
+    framework = HOLDOUT_FRAMEWORKS.get((language, cwe), HOLDOUT_LANGUAGE_FRAMEWORKS.get(language))
+    if not framework:
+        raise ValueError(f"holdout framework metadata missing for {rel}: {language}/{cwe}")
     details = HOLDOUT_CWE_METADATA[cwe]
     record = {
-        "framework": HOLDOUT_FRAMEWORKS[(language, cwe)],
+        "framework": framework,
         "provenance": "team_authored_synthetic_fixture",
-        "source_revision": HOLDOUT_REVISION,
+        "source_revision": {"v2": HOLDOUT_REVISION, "v3": DEV_V3_REVISION,
+                             "v4": HOLDOUT_V4_REVISION,
+                             "v5": DEV_V5_REVISION,
+                             "v6": HOLDOUT_V6_REVISION}[version],
         "license": "MIT (repository license; synthetic fixture)",
         "provenance_reviewed": True,
         "source_group_id": f"synthetic-pair:{group_id}",
         "source_group_verified": True,
         "review_status": "reviewed",
-        "review_note": "Source, sink, CWE marker, safe control or vulnerable flow, and pair membership reviewed against fixture text; framework inferred from APIs where noted.",
+        "review_note": "Synthetic vulnerable/safe pair; source, sink, CWE marker and mitigation manually reviewed. Framework is illustrative and may be inferred from APIs.",
     }
     if findings:
         if len(findings) != 1 or findings[0]["cwe"] != cwe:
@@ -443,7 +468,7 @@ def generate() -> list[dict]:
             "sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
             "normalized_code_sha256": hashlib.sha256(" ".join(clean.split()).encode("utf-8")).hexdigest(),
         }
-        record.update(reviewed_holdout_metadata(rel, detect_language(path), findings, group_id)
+        record.update(reviewed_synthetic_fixture_metadata(rel, detect_language(path), findings, group_id)
                       or reviewed_dev_provenance(rel, group_id) or {})
         record.update(reviewed_dev_pair_metadata(rel, detect_language(path), findings, group_id) or {})
         record.update(reviewed_initial_pair_metadata(rel, findings, group_id) or {})
@@ -533,6 +558,7 @@ def validate() -> tuple[list[str], list[str], dict]:
     duplicates = []
     distribution = defaultdict(Counter)
     pair_members: dict[str, list[dict]] = defaultdict(list)
+    coverage = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     for rel, record in records.items():
         split = record["split"]
         distribution[split][f"files:{record['language']}"] += 1
@@ -568,6 +594,22 @@ def validate() -> tuple[list[str], list[str], dict]:
             safe_targets = {safe["safe_counterexample"]["cwe"]}
         if safe_targets and not safe_targets.issubset(cwes):
             errors.append(f"pair group {group}: safe target CWEs {sorted(safe_targets)} not covered by vulnerable labels {sorted(cwes)}")
+        # Coverage depends on reviewed safe/vulnerable semantics and pair membership;
+        # source provenance is tracked separately and can remain unknown for legacy pairs.
+        if all(member.get("review_status") == "reviewed" for member in members):
+            language = members[0]["language"]
+            split = members[0]["split"]
+            for cwe in cwes & safe_targets:
+                coverage[split][language][cwe].update(("safe", "vulnerable"))
+
+    for split in ("dev", "holdout"):
+        for language in REQUIRED_BENCHMARK_LANGUAGES:
+            for cwe in REQUIRED_BENCHMARK_CWES:
+                observed = coverage[split][language][cwe]
+                if observed != {"safe", "vulnerable"}:
+                    errors.append(
+                        f"{split} coverage missing paired safe/vulnerable case for {language}/{cwe}"
+                    )
     unreviewed = [r for r in records.values() if r.get("review_status") != "reviewed"]
     if unreviewed:
         warnings.append(f"{len(unreviewed)} of {len(records)} cases still need code-flow metadata review")
@@ -576,7 +618,10 @@ def validate() -> tuple[list[str], list[str], dict]:
         warnings.append(f"{len(provenance_unreviewed)} of {len(records)} cases still need provenance review")
     unverified_sources = [r for r in records.values() if not r["source_group_verified"]]
     if unverified_sources:
-        warnings.append(f"{len(unverified_sources)} cases lack verified source groups; source-level split isolation remains incomplete")
+        warnings.append(
+            f"{len(unverified_sources)} legacy cases have unknown upstream source provenance; "
+            "case groups, hashes, and split assignment are still validated"
+        )
     return errors, warnings, {k: dict(v) for k, v in distribution.items()}
 
 

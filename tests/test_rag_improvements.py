@@ -7,7 +7,7 @@ from vulnscan.markers import strip_markers
 from vulnscan.config import resolve
 from vulnscan.hints import Hint
 from vulnscan.retriever import Retriever
-from vulnscan.scanner import filter_statically_safe_java_sql_findings
+from vulnscan.scanner import filter_statically_safe_argv_findings, filter_statically_safe_java_sql_findings
 from vulnscan.java_reachability import (annotate_java_method_constants,
                                         evaluate_java_constant_condition,
                                         find_statically_safe_java_sql_methods,
@@ -32,6 +32,20 @@ class JavaConstantBranchTests(unittest.TestCase):
         ]
         self.assertEqual(filter_statically_safe_java_sql_findings(findings, [job]),
                          [findings[2], findings[3], findings[4], findings[5]])
+
+    def test_direct_argv_proof_filters_command_injection_but_keeps_shell(self):
+        safe_job = SimpleNamespace(language="javascript", rel="safe.js",
+                                    lines=['execFile("ping", [host], callback);'])
+        shell_job = SimpleNamespace(language="javascript", rel="shell.js",
+                                     lines=['exec(`ping ${host}`, callback);'])
+        safe = SimpleNamespace(file="safe.js", line=1, end_line=1, cwe="CWE-78")
+        shell = SimpleNamespace(file="shell.js", line=1, end_line=1, cwe="CWE-78")
+        self.assertEqual(filter_statically_safe_argv_findings([safe, shell], [safe_job, shell_job]), [shell])
+
+    def test_direct_argv_proof_does_not_filter_non_command_findings(self):
+        job = SimpleNamespace(language="go", rel="safe.go", lines=['exec.Command("ping", host)'])
+        finding = SimpleNamespace(file="safe.go", line=1, end_line=1, cwe="CWE-22")
+        self.assertEqual(filter_statically_safe_argv_findings([finding], [job]), [finding])
 
     def test_static_sql_proof_accepts_literal_and_parameterized_queries(self):
         source = '''class Demo {
@@ -258,27 +272,36 @@ class SplitTests(unittest.TestCase):
         labels = {name: [] for files in manifest.values() for name in files}
         self.assertEqual(set(select_split(cfg, labels, "dev")), set(manifest["dev"]))
         self.assertEqual(set(select_split(cfg, labels, "holdout")), set(manifest["holdout"]))
+        self.assertEqual(set(select_split(cfg, labels, "baseline")), set(manifest["baseline"]))
 
-    def test_fresh_holdout_has_five_vulnerable_and_safe_pairs_per_target_cwe(self):
+    def test_fresh_holdout_has_one_vulnerable_and_safe_pair_per_language_cwe(self):
         import json
         manifest = json.loads(resolve("benchmark/splits.json").read_text())
         dev, holdout = set(manifest["dev"]), set(manifest["holdout"])
+        baseline = set(manifest["baseline"])
         self.assertFalse(dev & holdout)
-        self.assertEqual(len(holdout), 50)
-        counts = {}
-        safe_files = 0
-        for rel in holdout:
-            text = (resolve("benchmark/src") / rel).read_text(encoding="utf-8")
-            _, markers = strip_markers(text)
-            labels = [cwe for _, cwes in markers for cwe in cwes]
-            if not labels:
-                safe_files += 1
-            for cwe in labels:
-                counts[cwe] = counts.get(cwe, 0) + 1
-        self.assertEqual(safe_files, 25)
-        self.assertEqual({cwe: counts.get(cwe, 0) for cwe in
-                          ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")},
-                         {cwe: 5 for cwe in ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")})
+        self.assertFalse(dev & baseline)
+        self.assertFalse(holdout & baseline)
+        self.assertEqual(len(holdout), 90)
+        self.assertEqual(len(dev), 84)
+        self.assertEqual(len(manifest["baseline"]), 50)
+        # Ensure the manifest labels provide one reviewed vulnerable and safe case
+        # for every target CWE in every advertised language.
+        target_cwes = ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")
+        target_languages = ("python", "javascript", "typescript", "java", "kotlin",
+                           "php", "csharp", "go", "ruby")
+        records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
+        for language in target_languages:
+            for cwe in target_cwes:
+                vulnerable = [r for r in records if r["split"] == "holdout" and r["language"] == language
+                              and r["expected"] == "vulnerable"
+                              and any(item["cwe"] == cwe for item in r["vulnerabilities"])]
+                safe = [r for r in records if r["split"] == "holdout" and r["language"] == language
+                        and r["expected"] == "safe"
+                        and any(item["cwe"] == cwe for item in
+                                (r.get("safe_counterexamples") or [r.get("safe_counterexample", {})]))]
+                self.assertEqual(len(vulnerable), 1, (language, cwe, "vulnerable"))
+                self.assertEqual(len(safe), 1, (language, cwe, "safe"))
 
     def test_unknown_split_file_is_rejected(self):
         cfg = {"bench": {"splits": "benchmark/splits.json"}}
@@ -291,24 +314,25 @@ class SplitTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(resolve("scripts/benchmark_manifest.py")), "validate"],
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('"safe_files": 15', result.stdout)
+        self.assertIn('"safe_files": 42', result.stdout)
+        self.assertIn('"safe_files": 45', result.stdout)
         self.assertIn('"safe_files": 25', result.stdout)
         self.assertNotIn("still need code-flow metadata review", result.stdout)
         # Initial-project fixtures still have unknown upstream origins; newer authored pairs are grouped.
-        self.assertIn("14 cases lack verified source groups", result.stdout)
+        self.assertIn("14 legacy cases have unknown upstream source provenance", result.stdout)
 
-    def test_holdout_v2_manifest_contains_reviewed_flow_and_mitigation_metadata(self):
+    def test_expanded_holdout_manifest_contains_reviewed_flow_and_mitigation_metadata(self):
         import json
         records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
         holdout = [r for r in records if r["split"] == "holdout"]
-        self.assertEqual(len(holdout), 50)
+        self.assertEqual(len(holdout), 90)
         self.assertTrue(all(r["review_status"] == "reviewed" for r in holdout))
         self.assertTrue(all(r["source_group_verified"] for r in holdout))
         self.assertTrue(all(r["provenance_reviewed"] for r in holdout))
         pair_counts = {}
         for record in holdout:
             pair_counts[record["case_group_id"]] = pair_counts.get(record["case_group_id"], 0) + 1
-        self.assertEqual(len(pair_counts), 25)
+        self.assertEqual(len(pair_counts), 45)
         self.assertEqual(set(pair_counts.values()), {2})
         for record in holdout:
             if record["expected"] == "vulnerable":
@@ -323,7 +347,7 @@ class SplitTests(unittest.TestCase):
     def test_legacy_dev_provenance_records_git_evidence_and_unknown_origin(self):
         import json
         records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
-        self.assertEqual(len(records), 80)
+        self.assertEqual(len(records), 224)
         self.assertTrue(all(r["review_status"] == "reviewed" for r in records))
         dev = [r for r in records if r["split"] == "dev"]
         self.assertTrue(all(r["provenance_reviewed"] for r in dev))

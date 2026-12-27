@@ -17,6 +17,13 @@ Method:
 3. Decide whether validation, encoding, parameterization, allow-lists or authorization checks really neutralize the flow. Respect safe framework defaults (auto-escaping templates, ORM parameter binding, prepared statements).
 4. Also look for flaws without a classic sink: missing ownership checks, check-then-act races, trusting prices/roles/IDs sent by the client, weak token generation, insecure configuration.
 
+Security-control checks (apply these before reporting):
+- CWE-78 is shell command injection: do not report it solely because user input is an argument to a process API. APIs that pass an executable and separate argv entries (for example execFile/spawn without shell:true, exec.Command, ProcessBuilder, ProcessStartInfo with UseShellExecute=false, subprocess.run([...], shell=False), or system with multiple arguments) do not interpret shell metacharacters. Check for an explicit shell such as sh -c/cmd /c, and separately consider unsafe option/argument semantics only when supported by the code.
+- CWE-22 requires a path to escape its allowed root. Do not report it when the resolved/canonical target is checked against the resolved root with a directory-boundary-aware containment check before the file sink. Normalization or a string prefix without a separator boundary is not sufficient.
+- CWE-89 is not present when untrusted values are bound through the database driver's parameter placeholders. Dynamic SQL identifiers are safe only when selected from a fixed allow-list; verify the mapping and fallback rather than treating every interpolation as vulnerable.
+- CWE-79 is not present when the exact untrusted value is HTML-escaped for the output context before rendering. Verify the escaped value, not just the presence of an escaping call elsewhere.
+- CWE-639 requires that the object can be read or changed without an ownership/tenant authorization condition. A selected owner_id column is not an authorization check; an owner predicate in the lookup/mutation or an equivalent prior authorization check is. For an IDOR, use the specific CWE-639 label instead of the obsolete broad CWE-264 parent.
+
 Reporting rules:
 - Report only issues an attacker could actually exploit in the code shown. No style issues, no generic hardening advice, no guesses about code you cannot see.
 - `line` is the exact number shown before "|" in the listing and must point at the vulnerable statement (the sink or the flawed check). `end_line` is the last line of that statement.

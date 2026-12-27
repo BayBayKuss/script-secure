@@ -50,6 +50,8 @@ Ollama modeli gerektirmeyen testleri proje kökünde çalıştırın:
 python -m unittest discover -s tests
 ```
 
+Çok dilli benchmark kapsamı, dev/holdout ayrımı, etiket doğrulama ve tekrarlanabilir model çalıştırma komutları için [benchmark protokolüne](BENCHMARK_PROTOCOL.md) bakın. Benchmark, dokuz hedef dilde beş CWE ailesini içerir; test derinliği ve vaka sayısı protokolde açıklanır.
+
 ## Lisans ve veri kaynakları
 
 Proje MIT lisanslıdır. CWE, OWASP ve diğer harici kaynakların kendi lisans/atıf koşulları ayrıca geçerlidir. İndirilmiş kaynaklar ve oluşturulmuş indeks yerel kurulumda tutulur; teslim arşivine eklenmez.

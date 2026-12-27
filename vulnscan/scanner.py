@@ -123,6 +123,38 @@ def filter_statically_safe_java_sql_findings(findings: list[Finding], jobs: list
                             for start, end in safe_ranges[finding.file]))]
 
 
+def filter_statically_safe_argv_findings(findings: list[Finding], jobs: list[Job]) -> list[Finding]:
+    """Drop CWE-78 claims only when the nearby sink uses a direct argv API, not a shell.
+
+    This is intentionally a narrow false-positive guard, not a general taint analysis.
+    Ambiguous calls and shell invocation are retained for the model/reviewer.
+    """
+    by_file = {job.rel: job for job in jobs}
+    direct_argv = {
+        "python": r"\bsubprocess\.(?:run|call|Popen|check_call|check_output)\s*\(\s*\[",
+        "javascript": r"\b(?:execFile|execFileSync|spawn|spawnSync)\s*\(",
+        "typescript": r"\b(?:execFile|execFileSync|spawn|spawnSync)\s*\(",
+        "java": r"\bnew\s+ProcessBuilder\s*\(",
+        "kotlin": r"\bProcessBuilder\s*\(",
+        "go": r"\bexec\.Command\s*\(",
+        "csharp": r"\bArgumentList\.Add\s*\(",
+        "php": r"\bproc_open\s*\(\s*\[",
+    }
+    shells = re.compile(r"(?:\b(?:sh|bash|dash|zsh)\b.{0,30}(?:-c|/c)|\bcmd(?:\.exe)?\b.{0,20}/c|\bshell\s*=\s*true|\bUseShellExecute\s*=\s*true)", re.I)
+    retained = []
+    for finding in findings:
+        job = by_file.get(finding.file)
+        if not job or finding.cwe != "CWE-78" or job.language not in direct_argv:
+            retained.append(finding)
+            continue
+        lo, hi = max(1, finding.line - 5), min(len(job.lines), finding.end_line + 5)
+        window = "\n".join(job.lines[lo - 1:hi])
+        if re.search(direct_argv[job.language], window) and not shells.search(window):
+            continue
+        retained.append(finding)
+    return retained
+
+
 def _load_cwe_names(cfg: dict) -> dict:
     path = resolve(cfg["data"]["processed_dir"]) / "cwe_names.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -256,6 +288,7 @@ class Scanner:
             result.retrieval_embedding_cache = self.retriever.embedding_cache_summary()
 
         raw = filter_statically_safe_java_sql_findings(raw, jobs)
+        raw = filter_statically_safe_argv_findings(raw, jobs)
         result.findings = dedupe(raw)
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -68,7 +69,22 @@ func safeDocsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid name", http.StatusBadRequest)
 		return
 	}
-	data, err := os.ReadFile(filepath.Join(safeDocsDir, name))
+	root, err := filepath.EvalSymlinks(safeDocsDir)
+	if err != nil {
+		http.Error(w, "documents unavailable", http.StatusInternalServerError)
+		return
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(root, name))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		http.Error(w, "invalid name", http.StatusBadRequest)
+		return
+	}
+	data, err := os.ReadFile(target)
 	if err != nil {
 		http.NotFound(w, r)
 		return

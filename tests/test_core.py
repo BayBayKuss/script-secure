@@ -1,13 +1,14 @@
 """Unit tests for the parts that do not need Ollama: python -m unittest discover -s tests"""
 import unittest
 
-from vulnscan.analyzer import normalize_cwe, parse_findings
+from vulnscan.analyzer import normalize_cwe, normalize_finding_cwe, parse_findings
 from vulnscan.chunker import chunk_spans, number_lines
 from vulnscan.cwe_groups import same_family
 from vulnscan.evaluate import score
 from vulnscan.hints import find_hints
 from vulnscan.markers import strip_markers
 from vulnscan.store import BM25, tokenize
+from vulnscan.languages import detect_language
 
 
 class MarkerTests(unittest.TestCase):
@@ -40,6 +41,11 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(normalize_cwe("cwe_089"), "CWE-89")
         self.assertEqual(normalize_cwe("89"), "CWE-89")
         self.assertEqual(normalize_cwe("n/a"), "CWE-UNKNOWN")
+
+    def test_idor_uses_specific_weakness_instead_of_deprecated_parent(self):
+        self.assertEqual(normalize_finding_cwe({"cwe": "CWE-264", "title": "IDOR on project"}), "CWE-639")
+        self.assertEqual(normalize_finding_cwe({"cwe": "CWE-264", "title": "Access control issue"}),
+                         "CWE-264")
 
 
 class FamilyTests(unittest.TestCase):
@@ -77,6 +83,25 @@ class HintTests(unittest.TestCase):
         self.assertNotIn("CWE-639", self.cwes(
             "var document = await _db.Documents.SingleOrDefaultAsync(d => d.Id == id && d.OwnerId == userId);",
             "csharp"))
+
+    def test_object_lookup_hints_cover_sql_and_ruby_without_misreading_selected_owner_column(self):
+        self.assertIn("CWE-639", self.cwes(
+            'row = db.execute("SELECT id, owner_id FROM projects WHERE id = ?", (project_id,))', "python"))
+        self.assertNotIn("CWE-639", self.cwes(
+            'row = db.execute("SELECT id FROM projects WHERE id = ? AND owner_id = ?", (project_id, user_id))',
+            "python"))
+        self.assertIn("CWE-639", self.cwes(
+            'db.query("DELETE FROM posts WHERE id = ?", [req.params.id], callback)', "javascript"))
+        self.assertNotIn("CWE-639", self.cwes(
+            'db.query("DELETE FROM posts WHERE id = ? AND author_id = ?", [req.params.id, req.user.id])',
+            "javascript"))
+        self.assertIn("CWE-639", self.cwes(
+            'db.QueryRow("SELECT id, owner_id FROM invoices WHERE id = ?", id).Scan(&row.ID)', "go"))
+        self.assertNotIn("CWE-639", self.cwes(
+            'db.QueryRow("SELECT id FROM invoices WHERE id = ? AND owner_id = ?", id, userID).Scan(&row.ID)',
+            "go"))
+        self.assertIn("CWE-639", self.cwes("document = Document.find(params[:id])", "ruby"))
+        self.assertNotIn("CWE-639", self.cwes("document = current_user.documents.find(params[:id])", "ruby"))
 
     def test_comment_lines_are_skipped(self):
         self.assertEqual(self.cwes("// eval(userInput)", "javascript"), set())
@@ -123,6 +148,32 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual((m["tp"], m["fp"], m["fn"], m["duplicates"]), (1, 1, 1, 1))
         self.assertEqual(m["safe_file_fp"], 1)
         self.assertAlmostEqual(m["recall"], 0.5)
+
+    def test_metrics_keep_language_aliases_and_cwe_false_positives_separate(self):
+        labels = {
+            "python/sql.py": [{"cwe": "CWE-89", "lines": [4]}],
+            "typescript/page.ts": [{"cwe": "CWE-79", "lines": [5]}],
+            "kotlin/query.kt": [{"cwe": "CWE-89", "lines": [6]}],
+            "go/safe.go": [],
+        }
+        findings = [
+            {"file": "python/sql.py", "cwe": "CWE-89", "line": 4, "end_line": 4, "title": "", "confidence": 1},
+            {"file": "typescript/page.ts", "cwe": "CWE-79", "line": 5, "end_line": 5, "title": "", "confidence": 1},
+            {"file": "kotlin/query.kt", "cwe": "CWE-89", "line": 6, "end_line": 6, "title": "", "confidence": 1},
+            {"file": "go/safe.go", "cwe": "CWE-22", "line": 2, "end_line": 2, "title": "", "confidence": 1},
+        ]
+        metrics = score(findings, labels, tolerance=0)
+        self.assertEqual((metrics["tp"], metrics["fp"], metrics["fn"]), (3, 1, 0))
+        self.assertEqual(metrics["per_language"]["typescript"]["tp"], 1)
+        self.assertEqual(metrics["per_language"]["kotlin"]["tp"], 1)
+        self.assertEqual(metrics["per_cwe"]["CWE-89"]["tp"], 2)
+        self.assertEqual(metrics["per_cwe"]["CWE-22"]["fp"], 1)
+        self.assertEqual(metrics["per_language_cwe"]["typescript"]["CWE-79"]["tp"], 1)
+        self.assertEqual(metrics["per_language_cwe"]["go"]["CWE-22"]["fp"], 1)
+
+    def test_benchmark_alias_extensions_are_recognized(self):
+        self.assertEqual(detect_language("src/route.ts"), "typescript")
+        self.assertEqual(detect_language("src/route.kt"), "kotlin")
 
 
 class BM25Tests(unittest.TestCase):

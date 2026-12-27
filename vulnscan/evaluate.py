@@ -81,6 +81,8 @@ def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -
     tp = fp = fn = dup = located = 0
     per_lang: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0})
     per_cwe: dict[str, dict] = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0})
+    per_lang_cwe: dict[str, dict[str, dict]] = defaultdict(
+        lambda: defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0}))
     files: dict[str, dict] = {}
     for rel, truth in labels.items():
         lang = rel.split("/")[0]
@@ -89,11 +91,13 @@ def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -
         detail: dict[str, list] = {"tp": [], "fp": [], "fn": [], "dup": []}
         for pred in preds:
             status = "fp"
+            matched_index = None
             for i, gt in enumerate(truth):
                 if _near(pred, gt["lines"], tolerance) and same_family(pred["cwe"], gt["cwe"]):
                     if not matched[i]:
                         matched[i] = True
                         status = "tp"
+                        matched_index = i
                         break
                     status = "dup"
             brief = {"cwe": pred["cwe"], "line": pred["line"], "title": pred["title"], "confidence": pred["confidence"]}
@@ -101,14 +105,18 @@ def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -
             if status == "tp":
                 tp += 1
                 per_lang[lang]["tp"] += 1
+                per_lang_cwe[lang][truth[matched_index]["cwe"]]["tp"] += 1
             elif status == "fp":
                 fp += 1
                 per_lang[lang]["fp"] += 1
                 per_cwe[pred["cwe"]]["fp"] += 1
+                per_lang_cwe[lang][pred["cwe"]]["fp"] += 1
             else:
                 dup += 1
         for i, gt in enumerate(truth):
             per_cwe[gt["cwe"]]["tp" if matched[i] else "fn"] += 1
+            if not matched[i]:
+                per_lang_cwe[lang][gt["cwe"]]["fn"] += 1
             located += any(_near(p, gt["lines"], tolerance) for p in preds)
             if not matched[i]:
                 fn += 1
@@ -122,7 +130,8 @@ def score(findings: list[dict], labels: dict[str, list[dict]], tolerance: int) -
         "precision": round(precision, 3), "recall": round(recall, 3), "f1": round(f1, 3),
         "location_recall": round(located / (tp + fn), 3) if tp + fn else 0.0,
         "safe_files": len(safe), "safe_file_fp": sum(len(files[r]["fp"]) for r in safe),
-        "per_language": dict(per_lang), "per_cwe": dict(per_cwe), "files": files,
+        "per_language": dict(per_lang), "per_cwe": dict(per_cwe),
+        "per_language_cwe": {lang: dict(cwes) for lang, cwes in per_lang_cwe.items()}, "files": files,
     }
 
 
@@ -249,6 +258,15 @@ def print_metrics(report: dict, console: Console) -> None:
         cwe_table.add_row(cwe, str(c["tp"]), str(c["fp"]), str(c["fn"]),
                           f"{cwe_precision:.2f}", f"{cwe_recall:.2f}")
     console.print(cwe_table)
+    matrix = Table(title="per language and CWE")
+    for col in ("language", "CWE", "TP", "FP", "FN", "precision", "recall", "F1"):
+        matrix.add_column(col)
+    for lang, cwes in sorted(m.get("per_language_cwe", {}).items()):
+        for cwe, counts in sorted(cwes.items()):
+            p, r, f1 = prf(counts["tp"], counts["fp"], counts["fn"])
+            matrix.add_row(lang, cwe, str(counts["tp"]), str(counts["fp"]), str(counts["fn"]),
+                           f"{p:.2f}", f"{r:.2f}", f"{f1:.2f}")
+    console.print(matrix)
     missed = [(rel, gt) for rel, d in m["files"].items() for gt in d["fn"]]
     if missed:
         console.print("[yellow]missed:[/] " + ", ".join(escape(f"{rel}:{gt['lines'][0]} {gt['cwe']}") for rel, gt in missed))

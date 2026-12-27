@@ -43,6 +43,16 @@ def normalize_cwe(value) -> str:
     return f"CWE-{int(text)}" if text.isdigit() else "CWE-UNKNOWN"
 
 
+def normalize_finding_cwe(item: dict) -> str:
+    """Prefer the specific IDOR weakness when a model emits its obsolete CWE-264 parent."""
+    cwe = normalize_cwe(item.get("cwe", ""))
+    if cwe == "CWE-264":
+        description = f"{item.get('title', '')} {item.get('explanation', '')}"
+        if re.search(r"\bIDOR\b|insecure direct object reference", description, re.IGNORECASE):
+            return "CWE-639"
+    return cwe
+
+
 def _loads(text: str):
     try:
         return json.loads(text)
@@ -139,7 +149,7 @@ class Analyzer:
                 continue
             severity = str(item.get("severity", "medium")).lower()
             findings.append(Finding(
-                file=rel_path, language=language, cwe=normalize_cwe(item.get("cwe", "")),
+                file=rel_path, language=language, cwe=normalize_finding_cwe(item),
                 title=str(item.get("title", "")).strip()[:200],
                 severity=severity if severity in SEVERITIES else "medium",
                 line=line, end_line=end_line,

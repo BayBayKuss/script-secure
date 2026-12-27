@@ -259,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-rag", action="store_true")
     p.add_argument("--no-hints", action="store_true")
     p.add_argument("--only", help="substring filter on benchmark file paths, e.g. python/")
-    p.add_argument("--split", choices=["dev", "holdout", "all"], default="all",
+    p.add_argument("--split", choices=["dev", "holdout", "baseline", "all"], default="all",
                    help="whole-file split from benchmark/splits.json")
     p.add_argument("--retrieval-trace", help="write per-chunk retrieval rankings and selections as JSONL")
     p = sub.add_parser("compare", help="compare benchmark runs (default: all reports/bench_*.json)")
