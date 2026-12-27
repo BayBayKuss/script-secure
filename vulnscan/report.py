@@ -83,6 +83,10 @@ def to_markdown(result: ScanResult, out_language: str = "en") -> str:
     counts = Counter(f.severity for f in result.findings)
     for sev in SEVERITY_ORDER:
         out.append(f"| {sev} | {counts.get(sev, 0)} |")
+    if result.skipped_files:
+        label = "Skipped oversized files" if out_language != "tr" else "Boyutu nedeniyle atlanan dosyalar"
+        out += ["", f"## {label}", ""]
+        out += [f"- `{path}`" for path in result.skipped_files]
     out += ["", f"## {t['findings']}", ""]
     if not result.findings:
         out.append(t["none"])

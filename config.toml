@@ -30,6 +30,7 @@ embedding_cache_size = 512              # bounded exact-query embedding cache; s
 max_context_chars = 9000               # dev tuning: lower prompt size while preserving recall
 
 [scan]
+static_suppression = false              # heuristic CWE-78/89 filters can hide real findings; keep off
 max_chunk_lines = 220
 chunk_overlap = 30
 max_file_kb = 400

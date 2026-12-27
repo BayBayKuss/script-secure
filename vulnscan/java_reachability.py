@@ -210,7 +210,7 @@ _METHOD = re.compile(
     r"[\w$.,<>\[\]?]+\s+[A-Za-z_$][\w$]*\s*\([^;{}]*\)\s*"
     r"(?:throws\s+[^{}]+)?\{"
 )
-_ASSIGNMENT = re.compile(r"\b([A-Za-z_$][\w$]*)(?:\s*\[\s*\])?\s*=(?!=)")
+_ASSIGNMENT = re.compile(r"\b([A-Za-z_$][\w$]*)(?:\s*\[\s*\])?\s*(?P<op>>>>=|>>=|<<=|[+\-*/%&|^]=|=(?!=))")
 _STRING_LITERAL = re.compile(r'\s*("(?:\\.|[^"\\])*"\s*;)')
 _SINK = re.compile(r"\b(?:execute(?:Query|Update|Batch)?|addBatch|prepareStatement)\s*\(")
 _SPLIT_LITERAL = re.compile(r'\s*([A-Za-z_$][\w$]*)\s*\.split\s*\(\s*("(?:\\.|[^"\\])*")\s*\)\s*;')
@@ -381,7 +381,7 @@ def propagate_java_method_constants(source: str) -> tuple[str, int]:
         for assignment in _ASSIGNMENT.finditer(method_mask):
             name = assignment.group(1)
             tail = method_source[assignment.end():]
-            literal = _STRING_LITERAL.match(tail)
+            literal = _STRING_LITERAL.match(tail) if assignment.group("op") == "=" else None
             assignments.setdefault(name, []).append((
                 assignment.start(1),
                 literal.group(1)[:-1].strip() if literal else None,
@@ -463,7 +463,7 @@ def annotate_java_method_constants(source: str) -> tuple[str, int]:
         for assignment in _ASSIGNMENT.finditer(method_mask):
             name = assignment.group(1)
             tail = method_source[assignment.end():]
-            literal = _STRING_LITERAL.match(tail)
+            literal = _STRING_LITERAL.match(tail) if assignment.group("op") == "=" else None
             assignments.setdefault(name, []).append(
                 (assignment.start(1), literal.group(1)[:-1].strip() if literal else None))
 

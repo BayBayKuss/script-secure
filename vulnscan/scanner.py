@@ -55,6 +55,7 @@ class ScanResult:
     use_hints: bool
     started_at: str
     files: list[str] = field(default_factory=list)
+    skipped_files: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     chunks: int = 0
     seconds: float = 0.0
@@ -76,7 +77,7 @@ class ScanResult:
         return data
 
 
-def discover_files(target: Path, scan_cfg: dict) -> list[Path]:
+def discover_files(target: Path, scan_cfg: dict, skipped_files: list[Path] | None = None) -> list[Path]:
     if target.is_file():
         return [target] if detect_language(target) else []
     exclude = set(scan_cfg["exclude_dirs"])
@@ -89,6 +90,8 @@ def discover_files(target: Path, scan_cfg: dict) -> list[Path]:
             if detect_language(path) is None or name.endswith((".min.js", ".bundle.js")):
                 continue
             if path.stat().st_size > max_bytes:
+                if skipped_files is not None:
+                    skipped_files.append(path)
                 continue
             found.append(path)
     return found
@@ -171,9 +174,10 @@ def build_jobs(paths: list[Path], base: Path, scan_cfg: dict) -> tuple[list[str]
         safe_sql_methods = []
         if language == "java":
             text, fold_events = fold_java_constant_branches(text)
-            text, flow_annotations = annotate_java_method_constants(text)
-            proof_source, _ = propagate_java_method_constants(text)
-            safe_sql_methods = find_statically_safe_java_sql_methods(proof_source)
+            if scan_cfg.get("static_suppression", False):
+                text, flow_annotations = annotate_java_method_constants(text)
+                proof_source, _ = propagate_java_method_constants(text)
+                safe_sql_methods = find_statically_safe_java_sql_methods(proof_source)
         lines = text.splitlines()
         if not any(line.strip() for line in lines):
             continue
@@ -220,7 +224,11 @@ class Scanner:
         result = ScanResult(target=str(target), model=self.model, embed_model=self.cfg["ollama"]["embed_model"],
                             use_rag=self.use_rag, use_hints=self.use_hints,
                             started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-        paths = [p.resolve() for p in files] if files is not None else discover_files(target, self.cfg["scan"])
+        skipped: list[Path] = []
+        paths = [p.resolve() for p in files] if files is not None else discover_files(target, self.cfg["scan"], skipped)
+        result.skipped_files = [p.relative_to(base).as_posix() for p in skipped]
+        for path in result.skipped_files:
+            self.console.print(f"[yellow]skipped oversized file[/] {escape(path)}")
         result.files, jobs = build_jobs(paths, base, self.cfg["scan"])
         result.chunks = len(jobs)
         result.constant_branches_folded = sum(job.constant_branches_folded for job in jobs)
@@ -287,8 +295,9 @@ class Scanner:
         if self.retriever:
             result.retrieval_embedding_cache = self.retriever.embedding_cache_summary()
 
-        raw = filter_statically_safe_java_sql_findings(raw, jobs)
-        raw = filter_statically_safe_argv_findings(raw, jobs)
+        if self.cfg["scan"].get("static_suppression", False):
+            raw = filter_statically_safe_java_sql_findings(raw, jobs)
+            raw = filter_statically_safe_argv_findings(raw, jobs)
         result.findings = dedupe(raw)
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")

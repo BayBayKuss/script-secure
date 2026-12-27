@@ -44,6 +44,7 @@ DEFAULTS: dict = {
         "require_source_for_finding": False,
     },
     "scan": {
+        "static_suppression": False,
         "max_chunk_lines": 220,
         "chunk_overlap": 30,
         "max_file_kb": 400,
