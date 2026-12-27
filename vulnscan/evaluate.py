@@ -225,7 +225,7 @@ def _scan_blind(scanner: Scanner, cases: Path, labels: dict[str, list[dict]],
     result.files = [originals[path] for path in result.files]
     for finding in result.findings:
         finding.file = originals[finding.file]
-    for record in result.chunk_stats + result.rejected_findings + result.verification.get("checks", []):
+    for record in result.chunk_stats + result.rejected_findings + result.verification.get("checks", []) + result.followup.get("checks", []):
         record["file"] = originals[record["file"]]
     for index, error in enumerate(result.errors):
         path, sep, detail = error.partition(":")
@@ -245,7 +245,7 @@ def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use
         raise RuntimeError("no benchmark files selected")
     cases = resolve(cfg["bench"]["cases_dir"])
     scanner = Scanner(cfg, model=model, use_rag=use_rag, use_hints=use_hints, out_language="en", console=console)
-    mode = _mode(use_rag, use_hints) + ("+verify" if scanner.verifier else "")
+    mode = _mode(use_rag, use_hints) + ("+followup" if scanner.followup else "") + ("+verify" if scanner.verifier else "")
     console.print(f"[bold]benchmark[/] {len(labels)} files, {sum(len(v) for v in labels.values())} labelled "
                   f"vulnerabilities | model {escape(scanner.model)} | mode {mode}")
     trace_path = resolve(retrieval_trace) if retrieval_trace else None
@@ -264,12 +264,12 @@ def run_benchmark(cfg: dict, model: str | None = None, use_rag: bool = True, use
         "retrieval_embedding_cache": result.retrieval_embedding_cache,
         "retrieval_trace": str(trace_path) if trace_path else None,
         "prompt_tokens": sum(c.get("prompt_tokens", 0) for c in result.chunk_stats)
-        + result.verification.get("prompt_tokens", 0),
+        + result.verification.get("prompt_tokens", 0) + result.followup.get("prompt_tokens", 0),
         "context_chars": sum(c.get("context_chars", 0) for c in result.chunk_stats),
         "output_tokens": result.output_tokens,
         "chunks": result.chunks, "truncated_chunks": result.truncated_chunks, "errors": result.errors,
         "metrics": metrics, "findings": [f.to_dict() for f in result.findings], "chunk_stats": result.chunk_stats,
-        "rejected_findings": result.rejected_findings, "verification": result.verification,
+        "rejected_findings": result.rejected_findings, "verification": result.verification, "followup": result.followup,
     }
     out_dir = resolve(cfg["bench"]["reports_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)

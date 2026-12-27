@@ -28,6 +28,7 @@ from .java_reachability import (
 from .ollama_client import OllamaClient, OllamaError
 from .retriever import RetrievedContext, Retriever
 from .verifier import Verifier
+from .followup import HintFollowup
 
 
 @dataclass
@@ -72,6 +73,7 @@ class ScanResult:
     static_flow_annotations: int = 0
     statically_safe_sql_methods: int = 0
     rejected_findings: list[dict] = field(default_factory=list)   # finding + control_line/control_code/rejection_reason
+    followup: dict = field(default_factory=dict)
     verification: dict = field(default_factory=dict)              # second-pass cost and outcomes; empty when off
 
     def to_dict(self) -> dict:
@@ -218,7 +220,38 @@ class Scanner:
         self.analyzer = Analyzer(cfg, self.client, self.model, self.out_language, use_hints)
         self.verifier = Verifier(self.client, self.model, self.analyzer.options, self.analyzer.think,
                                  self.out_language) if cfg["scan"].get("verify_findings", False) else None
+        self.followup = HintFollowup(self.client, self.model, self.analyzer.options, self.analyzer.think,
+                                     self.out_language) if use_hints and cfg["scan"].get("followup_hints", False) else None
         self.cwe_names = _load_cwe_names(cfg)
+
+    def _followup(self, result: ScanResult, jobs: list[Job]) -> None:
+        pending = []
+        for job in jobs:
+            for hint in job.hints:
+                if any(f.file == job.rel and abs(f.line - hint.line) <= 4
+                       and same_family(f.cwe, hint.cwe) for f in result.findings):
+                    continue
+                if any(j.rel == job.rel and abs(h.line - hint.line) <= 2
+                       and same_family(h.cwe, hint.cwe) for j, h in pending):
+                    continue
+                pending.append((job, hint))
+        checks = []
+        for initial, hint in pending:
+            job = max((j for j in jobs if j.rel == initial.rel and j.start <= hint.line <= j.end),
+                      key=lambda j: min(hint.line - j.start, j.end - hint.line))
+            started = time.perf_counter()
+            finding, stats = self.followup.check(job, hint)
+            checks.append({"file": job.rel, "line": hint.line, "cwe": hint.cwe,
+                           "seconds": time.perf_counter() - started, **stats})
+            if "error" in stats:
+                result.errors.append(f"{job.rel}:{hint.line}: follow-up failed: {stats['error']}")
+            if finding:
+                result.findings.append(finding)
+        result.followup = {"calls": len(checks), "added": sum(c["outcome"] == "added" for c in checks),
+                           **{key: round(sum(c[key] for c in checks), 2 if key == "seconds" else 0)
+                              for key in ("seconds", "prompt_tokens", "output_tokens")}, "checks": checks}
+        result.llm_seconds += result.followup["seconds"]
+        result.output_tokens += result.followup["output_tokens"]
 
     def _verify(self, result: ScanResult, jobs: list[Job]) -> None:
         """Second pass: move findings blocked by a control that exists in the source to `rejected_findings`."""
@@ -332,6 +365,8 @@ class Scanner:
             raw = filter_statically_safe_java_sql_findings(raw, jobs)
             raw = filter_statically_safe_argv_findings(raw, jobs)
         result.findings = dedupe(raw)
+        if getattr(self, "followup", None):
+            self._followup(result, jobs)
         for f in result.findings:
             f.cwe_name = self.cwe_names.get(f.cwe, "")
         if self.verifier and result.findings:

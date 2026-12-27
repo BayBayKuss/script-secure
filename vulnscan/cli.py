@@ -270,10 +270,15 @@ def main(argv: list[str] | None = None) -> int:
                                        help="second LLM pass that rejects findings blocked by a control in the code "
                                             "(default: config verify_findings)")
 
+        sub.choices[name].add_argument("--followup-hints", action=argparse.BooleanOptionalAction, default=None,
+                                       help="investigate uncovered hints (default: config followup_hints)")
+
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     if getattr(args, "verify_findings", None) is not None:
         cfg["scan"]["verify_findings"] = args.verify_findings
+    if getattr(args, "followup_hints", None) is not None:
+        cfg["scan"]["followup_hints"] = args.followup_hints
     handlers = {
         "doctor": cmd_doctor, "download": cmd_download, "build": cmd_build, "stats": cmd_stats,
         "ingest": cmd_ingest, "search": cmd_search, "context": cmd_context, "scan": cmd_scan, "bench": cmd_bench,
