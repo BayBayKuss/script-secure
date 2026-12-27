@@ -39,28 +39,30 @@ Kurulum tamamlanınca Ubuntu'yu açın ve Linux kullanıcı adı/parolası oluş
 
 ## 3. Projeyi açma ve Python ortamı
 
-Önerilen yol, repoyu WSL'nin Linux dosya sistemi içinde tutmaktır:
-
-```bash
-mkdir -p ~/projects
-cd ~/projects
-git clone https://github.com/BayBayKuss/script-secure.git
-cd script-secure
-```
-
-Git kullanmıyorsanız arşivdeki dosyalar için bir proje klasörü oluşturup ZIP'i onun içine çıkarın:
-
-```bash
-mkdir -p ~/projects/script-secure
-unzip ~/Downloads/rag.zip -d ~/projects/script-secure
-cd ~/projects/script-secure
-```
-
-Ubuntu paket listesini güncelleyin ve Python araçlarını kurun:
+Önce Ubuntu terminalinde gerekli araçları kurun. Temiz bir Ubuntu kurulumunda ZIP açmak için gereken `unzip` eksik olabilir.
 
 ```bash
 sudo apt update
 sudo apt install -y python3 python3-venv python3-pip git curl unzip
+```
+
+**Arşivle kurulum.** `rag.zip` dosyasını Windows'ta İndirilenler klasörüne kaydettiyseniz aşağıdaki yoldaki `KULLANICI` kısmını Windows kullanıcı klasörünüzle değiştirin. Linux'ta indirdiyseniz `ZIP="$HOME/Downloads/rag.zip"` kullanabilirsiniz. Arşivde dosyalar doğrudan kök dizindedir. Eski veri veya indeksle karışmaması için yeni bir dizin açın.
+
+```bash
+ZIP="/mnt/c/Users/KULLANICI/Downloads/rag.zip"
+unzip -tq "$ZIP"
+mkdir -p ~/projects
+mkdir ~/projects/script-secure && unzip -q "$ZIP" -d ~/projects/script-secure
+cd ~/projects/script-secure
+ls config.toml requirements.txt demo/shop_api.py
+```
+
+Dizin zaten varsa yeni bir ad seçin ve aşağıdaki yollarda da aynı adı kullanın. ZIP yerine Git ile kurmak için yukarıdaki arşiv adımlarını atlayıp teslim sürümünü içeren dalı klonlayın.
+
+```bash
+mkdir -p ~/projects
+git clone -b furkan/blind-evaluation-demo https://github.com/BayBayKuss/script-secure.git ~/projects/script-secure
+cd ~/projects/script-secure
 ```
 
 Proje kökünde sanal ortam kurun ve bağımlılıkları yükleyin:
@@ -70,6 +72,9 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -m pip check
+python -m unittest discover -s tests
+python scripts/benchmark_manifest.py validate
 ```
 
 Terminali her yeniden açtığınızda proje klasörüne gidip sanal ortamı etkinleştirin:
@@ -81,7 +86,7 @@ source .venv/bin/activate
 
 ## 4. Ollama ve modeller
 
-Ubuntu/WSL terminalinde Ollama'yı resmi Linux yükleyicisiyle kurun:
+Ubuntu terminalinde önce `ollama list` ile servisi kontrol edin. Yanıt alırsanız kurulum ve servis başlatma adımlarını atlayın. Komut bulunamazsa [Ollama Linux yükleyicisini](https://ollama.com/download/linux) kullanın.
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
@@ -96,33 +101,18 @@ ollama serve
 İkinci Ubuntu terminalinde model dosyalarını alın. Embedding modeli RAG indeksini oluşturur; kod modeli analiz yanıtını üretir:
 
 ```bash
-ollama pull qwen3-embedding:0.6b
+ollama pull bge-m3:latest
 ollama pull qwen2.5-coder:7b
 ```
 
-Bu tutorial'da yaygın boyutta bir kod modeli seçilmiştir. Qwen2.5-Coder için 7B ve daha küçük 3B varyantı Ollama kataloğunda bulunur: [Qwen2.5-Coder](https://ollama.com/library/qwen2.5-coder). Bilgisayarınız 7B modeli çalıştıramıyorsa `ollama pull qwen2.5-coder:3b` kullanın.
-
-Model adlarının proje ayarlarıyla eşleşmesi için `config.toml` dosyasını açın:
-
-```bash
-nano config.toml
-```
-
-Bu alanları kontrol edin ve tutorial'daki model adlarını yazın:
-
-```toml
-[ollama]
-llm_model = "qwen2.5-coder:7b"
-embed_model = "qwen3-embedding:0.6b"
-```
-
-3B seçtiyseniz `llm_model` değerini `qwen2.5-coder:3b` yapın. Kaydedip çıkın. İki model de indirilmiş mi diye kontrol edin:
+Depodaki `config.toml` bu iki etiketi zaten kullanır. [BGE-M3](https://ollama.com/library/bge-m3) ile [Qwen2.5-Coder](https://ollama.com/library/qwen2.5-coder) etiketlerini aynı Ubuntu terminalinde doğrulayın.
 
 ```bash
 ollama list
+grep -E '^(llm_model|embed_model) =' config.toml
 ```
 
-Ollama yükleme komutu ve model etiketleri zamanla değişebilir; [resmi Ollama Linux sayfasını](https://ollama.com/download/linux) ve [model kataloğunu](https://ollama.com/library/qwen3-embedding) gerektiğinde kontrol edin.
+`embed_model = "bge-m3:latest"` ve `llm_model = "qwen2.5-coder:7b"` görünmelidir. Bellek yetmezse `ollama pull qwen2.5-coder:3b` çalıştırıp yalnızca `llm_model` değerini `qwen2.5-coder:3b` yapın. Windows ve Ubuntu ayrı Ollama servisleri kullanıyorsa birine indirdiğiniz modeller diğerinin listesinde görünmeyebilir.
 
 ## 5. RAG bilgi kaynaklarını hazırlama
 
@@ -152,6 +142,7 @@ Aşağıdaki komut güvenlik bilgileri ve açıklı kod örneklerini embedding m
 
 ```bash
 python -m vulnscan ingest --only knowledge,code_examples
+python -m vulnscan doctor
 ```
 
 Komut sonunda iki koleksiyon indekslenmiş olur. İndeks klasörü `vectordb/` altındadır. Bu işlem RAG'ın bilgi tabanını hazırlama/indeksleme adımıdır; LLM ağırlıkları değişmez. Ollama embedding API'si metin girdisi için vektör üretir; ChromaDB bu vektörleri saklayıp benzerlik araması yapar.
@@ -172,9 +163,9 @@ Sonra benzer kod örnekleri arayın:
 python -m vulnscan search "SQL query built by concatenating request input" -c code_examples
 ```
 
-Terminalde sonuçların başlığını, CWE bilgisini ve kaynak alanını inceleyin. Aynı anlamı farklı kelimelerle tarif etmek de ilgili belgeyi buldurabilir; bu, vektör retrieval adımıdır.
+Terminalde kayıt kimliğini, CWE bilgisini ve başlığı inceleyin. Aynı anlamı farklı kelimelerle tarif etmek de ilgili belgeyi buldurabilir; bu, vektör retrieval adımıdır.
 
-Arama çıktısındaki başlık, CWE ve kaynak bilgileri retrieval sonucunu incelemenizi sağlar. Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
+Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
 
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
 
@@ -183,29 +174,30 @@ Etiketsiz `demo/shop_api.py` dosyası SQL sorgusuna kullanıcı girdisi ekleme v
 Önce LLM'i çağırmadan statik ipuçlarını ve RAG'in getirdiği parçaları görün:
 
 ```bash
-python -m vulnscan context demo/shop_api.py --lang tr
+python -m vulnscan context demo/shop_api.py --lang tr --prompt
 ```
 
-Ardından lokal LLM ile tam tarama yapın:
+`reports/prompt_shop_api.md` içinde **Code under review** bölümünde dosya adı ve satır numaralı etiketsiz kod bulunur. RAG referanslarında ve statik ipuçlarında CWE bilgisi görünmesi normaldir. Ardından yerel LLM ile tarayın.
 
 ```bash
 python -m vulnscan scan demo/shop_api.py --lang tr
+ls reports/scan_*
 ```
 
 Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Model sürümü ve ayarları değişince bulunan bulgular da değişebilir; sonuçları geliştirici incelemesinden geçirin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
 
-## 9. Tam veri setini ve tüm RAG koleksiyonlarını hazırlama
+## 9. İsteğe bağlı CVE koleksiyonu
 
-CVE bağlamını da eklemek isterseniz tüm veri kaynaklarını indirin:
+Önceki adımlardan sonra CVE bağlamını da eklemek isterseniz yalnızca eksik kaynakları indirin. İlk iki koleksiyon aynı modelle hazır olduğu için sadece CVE kayıtlarını indeksleyin.
 
 ```bash
-python -m vulnscan download
+python -m vulnscan download --only kev,nvd
 python -m vulnscan build
-python -m vulnscan ingest
+python -m vulnscan ingest --only cves
 python -m vulnscan doctor
 ```
 
-Tam indirme CISA KEV ve NVD verilerini de alır; NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. Bu adım birkaç dakika veya daha uzun sürebilir. Tam `doctor` kontrolü, `knowledge`, `code_examples` ve `cves` koleksiyonlarının üçünü de arar. Hızlı başlangıçta sadece ilk iki koleksiyon kurulduysa `doctor` CVE koleksiyonu için uyarı verebilir; RAG'li kod taraması için esas gerekenler `knowledge` ve `code_examples`'tır.
+NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. `doctor` çıktısında temel kurulum için `knowledge` ve `code_examples` dolu olmalıdır. CVE eklemediyseniz `cves.jsonl` için sıfır kayıt ve `OPTIONAL vector collection cves: 0` normaldir.
 
 ## 10. Sık karşılaşılan sorunlar
 
