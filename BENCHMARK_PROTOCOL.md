@@ -87,6 +87,18 @@ Kod gövdesi, satır sonundaki etiketler dışında olduğu gibi kalır. Eski ge
 
 Karşılaştırma için raporda `filename_policy` değeri `neutral-v1` olmalıdır. `compare` eski raporları atlar. Aynı veri kümesini, split'i ve ayarları kullandığınızı ayrıca doğrulayın. Önceden sonuçları incelenmiş bir küme, adları değiştirildiğinde yeniden bağımsız bir final testine dönüşmez.
 
+## 27 Aralık 2026 geliştirme koşusu
+
+WSL'de 84 dosyalık `dev` kümesi üzerinde `qwen2.5-coder:7b`, `bge-m3:latest`, RAG ve statik ipuçlarıyla ölçüm yapıldı. İlk iki koleksiyon kullanıldı. 84 parçanın tamamında özgün rapor yolları ve JSONL izleri eşleşti. Model hatası veya kırpılan yanıt yoktu.
+
+| Küme | TP | FP | FN | Precision | Recall | F1 | Yanlış alarm alan güvenli dosya | Güvenli dosyalardaki toplam alarm |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| dev | 72 | 33 | 10 | 0,686 | 0,878 | 0,770 | 24 / 42 | 30 |
+
+**Bu bir geliştirme ölçümüdür.** Güvenli dosyaların yarısından fazlasında en az bir yanlış alarm oluştu. Bu sonuçtan final başarısı çıkarılamaz. [Öneri incelemesi](DUZELTME_INCELEMESI.md) doğru bir tespitin neden her zaman uygulanabilir bir düzeltme üretmediğini gösterir.
+
+Koşuda kullanılan [kaynak sürümü](https://github.com/BayBayKuss/script-secure/tree/085728f) ZIP'ten açıldı. Arşivde `.git` bulunmadığından rapordaki `git_commit` boştur. Veri kümesinin `corpus_sha256` değeri `b9da3be727144046a5abd88fcc42806c2158474fdc11106d8f0381fd533b4e34` olarak kaydedildi.
+
 ## Kapsam dışı ve destek iddiası
 
 Bu benchmark C ve C++ dillerini kapsamaz; bu uzantılar mevcut dil algılayıcıda ve README'deki destek listesinde yoktur. Bir dilin uzantısının tanınması, o dilde güvenlik tespitinin doğrulandığı anlamına gelmez. Son teslimde yalnızca gerçekten çalıştırılan dil/CWE hücreleri ve vaka sayıları doğrulanmış kapsam olarak belirtilmelidir.

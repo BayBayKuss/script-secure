@@ -27,6 +27,7 @@ RAG model ağırlıklarını eğitmez veya değiştirmez. İndeksleme ve örnek 
 
 - [`rag.zip`](rag.zip): taşınabilir proje kaynakları
 - [`HOW_TO_RAG_UBUNTU_WSL.md`](HOW_TO_RAG_UBUNTU_WSL.md): kurulum, RAG indeksleme, arama ve örnek kod tarama rehberi
+- [18 düzeltme önerisinin incelemesi](DUZELTME_INCELEMESI.md) ve [iki öneriyi SQLite ile sınayan betik](scripts/check_demo_fixes.py)
 
 Arşive yerel model dosyaları, indirilmiş veri setleri veya ChromaDB indeksi dahil değildir. Rehber, bunları yeniden oluşturma adımlarını içerir.
 

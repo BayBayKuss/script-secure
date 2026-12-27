@@ -221,6 +221,7 @@ NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. `doctor` �
 | İndeks | 5.724 bilgi kaydı ve 774 kod vektörü yazıldı. 665 kaynak örneğe 109 güvenli karşı örnek eklendi. Bir bilgi kaydında alternatif metin biçimiyle tekrar deneme başarılı oldu. |
 | Arama | İki aramanın da ilk sonucu CWE-89 ile ilgiliydi. |
 | Demo | İncelenen 89 satırda cevap etiketi yoktu. İlk model yüklemesi yaklaşık 70 saniye sürdü. Altı bulgu içeren JSON, Markdown ve SARIF raporları üretildi. Model hatası veya kırpılan yanıt yoktu. |
+| İsteğe bağlı CVE verisi | İlk denemede `CVE-2019-19766` için iki farklı metin biçiminde de `NaN` hatası oluştu. Ek deneme biçimleriyle yeniden çalıştırıldığında 5.721 kaydın tamamı indekslendi. `doctor` ve CVE araması geçti. |
 
 Tarama komutunun tamamlanması tek başına geçerli bir rapor alındığını göstermez. JSON raporunda `errors` boş, `truncated_chunks` sıfır olmalıdır. Aşağıdaki kontrol son demo raporunu okur.
 
