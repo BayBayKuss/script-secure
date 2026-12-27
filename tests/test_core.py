@@ -3,6 +3,7 @@ import unittest
 
 from vulnscan.analyzer import normalize_cwe, normalize_finding_cwe, parse_findings
 from vulnscan.chunker import chunk_spans, number_lines
+from vulnscan.config import ROOT
 from vulnscan.cwe_groups import same_family
 from vulnscan.evaluate import score
 from vulnscan.hints import find_hints
@@ -12,6 +13,14 @@ from vulnscan.languages import detect_language
 
 
 class MarkerTests(unittest.TestCase):
+    def test_demo_is_the_unlabelled_shop_source(self):
+        source = (ROOT / "benchmark/src/python/shop_api.py").read_text(encoding="utf-8")
+        demo = (ROOT / "demo/shop_api.py").read_text(encoding="utf-8")
+        clean, marks = strip_markers(source)
+        self.assertTrue(marks)
+        self.assertEqual(demo, clean)
+        self.assertNotRegex(demo, r"(?i)\bVULN\b|CWE-\d+")
+
     def test_strip_and_locate(self):
         code = "a = 1\nrun(x)  # VULN\nq(y)  // VULN:CWE-89, CWE-79\n"
         clean, marks = strip_markers(code)

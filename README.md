@@ -36,11 +36,11 @@ Ubuntu/WSL kurulumu, Ollama modelleri ve ilk örnek tarama için [kurulum rehber
 
 ```bash
 python -m vulnscan search "untrusted input concatenated into SQL query" -c knowledge
-python -m vulnscan context benchmark/src/python/shop_api.py --lang tr
-python -m vulnscan scan benchmark/src/python/shop_api.py --lang tr
+python -m vulnscan context demo/shop_api.py --lang tr
+python -m vulnscan scan demo/shop_api.py --lang tr
 ```
 
-İlk komut indekslenmiş güvenlik bilgisinde arama yapar. `context` modeli çağırmadan bulunan statik ipuçlarını ve RAG bağlamını gösterir. `scan` yerel LLM analizi yapıp `reports/` altına rapor yazar. Örnek dosyalar analiz içindir; çalıştırılmamalıdır.
+İlk komut indekslenmiş güvenlik bilgisinde arama yapar. `context` modeli çağırmadan bulunan statik ipuçlarını ve RAG bağlamını gösterir. `scan` yerel LLM analizi yapıp `reports/` altına rapor yazar. Etiketsiz `demo/shop_api.py` yalnızca kaynak kodu incelemesi içindir. Dosyayı çalıştırmayın.
 
 ## Testler
 

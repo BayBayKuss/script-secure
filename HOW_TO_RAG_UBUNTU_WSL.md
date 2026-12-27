@@ -178,18 +178,18 @@ Arama çıktısındaki başlık, CWE ve kaynak bilgileri retrieval sonucunu ince
 
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
 
-Repodaki örnek Python dosyası SQL sorgusuna kullanıcı girdisi ekleme ve komut çalıştırma gibi birden fazla riskli örüntü içerir. Dosya analiz amacıyla kullanılır; **çalıştırmayın**.
+Etiketsiz `demo/shop_api.py` dosyası SQL sorgusuna kullanıcı girdisi ekleme ve komut çalıştırma gibi birden fazla riskli örüntü içerir. Dosya analiz amacıyla kullanılır; **çalıştırmayın**.
 
 Önce LLM'i çağırmadan statik ipuçlarını ve RAG'in getirdiği parçaları görün:
 
 ```bash
-python -m vulnscan context benchmark/src/python/shop_api.py --lang tr
+python -m vulnscan context demo/shop_api.py --lang tr
 ```
 
 Ardından lokal LLM ile tam tarama yapın:
 
 ```bash
-python -m vulnscan scan benchmark/src/python/shop_api.py --lang tr
+python -m vulnscan scan demo/shop_api.py --lang tr
 ```
 
 Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Model sürümü ve ayarları değişince bulunan bulgular da değişebilir; sonuçları geliştirici incelemesinden geçirin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
