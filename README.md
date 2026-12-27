@@ -32,15 +32,15 @@ Arşive yerel model dosyaları, indirilmiş veri setleri veya ChromaDB indeksi d
 
 ## Hızlı başlangıç
 
-Ubuntu/WSL kurulumu, Ollama modelleri ve ilk örnek tarama için [kurulum rehberini](HOW_TO_RAG_UBUNTU_WSL.md) izleyin. Proje Python bağımlılıklarını kurduktan sonra örnek komutlar:
+Ubuntu/WSL kurulumu, Ollama modelleri ve ilk örnek tarama için [kurulum rehberini](HOW_TO_RAG_UBUNTU_WSL.md) izleyin. Aşağıdaki komutları sanal ortamı etkinleştirdikten ve `bge-m3:latest` ile `knowledge` ve `code_examples` koleksiyonlarını indeksledikten sonra çalıştırın.
 
 ```bash
 python -m vulnscan search "untrusted input concatenated into SQL query" -c knowledge
-python -m vulnscan context demo/shop_api.py --lang tr
+python -m vulnscan context demo/shop_api.py --lang tr --prompt
 python -m vulnscan scan demo/shop_api.py --lang tr
 ```
 
-İlk komut indekslenmiş güvenlik bilgisinde arama yapar. `context` modeli çağırmadan bulunan statik ipuçlarını ve RAG bağlamını gösterir. `scan` yerel LLM analizi yapıp `reports/` altına rapor yazar. Etiketsiz `demo/shop_api.py` yalnızca kaynak kodu incelemesi içindir. Dosyayı çalıştırmayın.
+İlk komut indekslenmiş güvenlik bilgisinde arama yapar. `context` embedding modelini kullanarak bağlamı getirir ve tam mesajı `reports/prompt_shop_api.md` dosyasına yazar. Bu adım kod modelini çağırmaz. `scan` yerel LLM analizi yapıp `reports/` altına rapor yazar. Etiketsiz `demo/shop_api.py` yalnızca kaynak kodu incelemesi içindir. Dosyayı çalıştırmayın.
 
 ## Testler
 
@@ -51,6 +51,8 @@ python -m unittest discover -s tests
 ```
 
 Çok dilli benchmark kapsamı, dev/holdout ayrımı, etiket doğrulama ve tekrarlanabilir model çalıştırma komutları için [benchmark protokolüne](BENCHMARK_PROTOCOL.md) bakın. Benchmark, dokuz hedef dilde beş CWE ailesini içerir; test derinliği ve vaka sayısı protokolde açıklanır.
+
+**Ölçüm notu.** Eski benchmark sonuçlarında dosya adları beklenen cevabı açığa çıkardığı için bu sonuçları kullanmayın. `bench` artık modele nötr adlar gönderir. `compare` yalnızca `neutral-v1` raporlarını karşılaştırır.
 
 ## Lisans ve veri kaynakları
 

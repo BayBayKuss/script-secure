@@ -81,7 +81,9 @@ Raporlardaki TP/FP/FN ve precision/recall/F1 hem toplam hem dil ve CWE kırılı
 
 10 Aralık 2026 tarihli geliştirme ve holdout sonuçları geçersizdir. Model, kaynak dosyanın adından beklenen sınıfı ve CWE numarasını öğrenebiliyordu. Eski skorlar sunumda veya model karşılaştırmasında kullanılmamalıdır. Yeni bir final skoru henüz yayımlanmadı.
 
-`bench`, split ve `--only` seçimini gerçek yollarla yapar. Etiketleri temizlenmiş dosyaları geçici bir dizine kopyalayıp tarayıcıya yalnızca `java/file_012.java` gibi adlar verir. Numaralar, sıralı açık/güvenli çiftlerin numara paritesini ele vermemesi için yol özetine göre atanır. Bulgular, parça istatistikleri, hatalar ve isteğe bağlı JSONL izleri özgün yollara geri çevrilir. Bu işlem yalnızca `bench` için geçerlidir. Etiketli kaynakları doğrudan `scan` ile değerlendirmeyin.
+`bench`, split ve `--only` seçimini gerçek yollarla yapar. Etiketleri temizlenmiş dosyaları geçici bir dizine kopyalayıp tarayıcıya yalnızca `java/file_012.java` gibi adlar verir. Dosyalar, açık ve güvenli örneklerin tek ve çift numaralara denk gelmesini önlemek için yolun SHA-256 özetine göre sıralanır. Bulgular, parça istatistikleri, hatalar ve isteğe bağlı JSONL izleri özgün yollara geri çevrilir. Bu işlem yalnızca `bench` için geçerlidir. Etiketli kaynakları doğrudan `scan` ile değerlendirmeyin.
+
+Kod gövdesi, satır sonundaki etiketler dışında olduğu gibi kalır. Eski geliştirme örneklerinde `ReportControllerSafe` gibi sınıf adları ipucu verebilir. `yaml.safe_load` gibi gerçek API adlarını silmek ise kodun anlamını değiştirir. Bu nedenle nötr dosya adları, içerikte hiçbir ipucu bulunmadığını garanti etmez.
 
 Karşılaştırma için raporda `filename_policy` değeri `neutral-v1` olmalıdır. `compare` eski raporları atlar. Aynı veri kümesini, split'i ve ayarları kullandığınızı ayrıca doğrulayın. Önceden sonuçları incelenmiş bir küme, adları değiştirildiğinde yeniden bağımsız bir final testine dönüşmez.
 

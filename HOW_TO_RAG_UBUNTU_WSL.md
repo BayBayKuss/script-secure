@@ -165,7 +165,7 @@ python -m vulnscan search "SQL query built by concatenating request input" -c co
 
 Terminalde kayıt kimliğini, CWE bilgisini ve başlığı inceleyin. Aynı anlamı farklı kelimelerle tarif etmek de ilgili belgeyi buldurabilir; bu, vektör retrieval adımıdır.
 
-Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context` çıktısında `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
+Güvenli ve zafiyetli curated örnekler ayrı kayıtlar olarak indekslenir; `context --prompt` ile kaydedilen mesajda `Secure counterexample` ibaresi güvenli karşı örneği gösterir. Güvenli kod örneği tek başına kanıt değildir: model yine taranan kodun veri akışını ve yetkilendirme kontrollerini değerlendirmelidir.
 
 ## 8. Örnek kodda RAG bağlamını ve LLM analizini çalıştırma
 
@@ -184,7 +184,7 @@ python -m vulnscan scan demo/shop_api.py --lang tr
 ls reports/scan_*
 ```
 
-Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Model sürümü ve ayarları değişince bulunan bulgular da değişebilir; sonuçları geliştirici incelemesinden geçirin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
+Beklenen sonuç: terminalde tarama ilerlemesi; proje kökündeki `reports/` altında Markdown, JSON ve SARIF raporları. Model sürümü ve ayarları değişince bulgular da değişebilir. Sonuçları geliştirici incelemesinden geçirin. Kod, aracı kullanırken işletim sistemi komutu veya web servisi olarak çalıştırılmaz; tarayıcı kaynak metnini okur.
 
 ## 9. İsteğe bağlı CVE koleksiyonu
 
@@ -210,7 +210,34 @@ NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. `doctor` �
 - **İndirme kesiliyor:** İlgili `download --only ...` adımını yeniden çalıştırın. NVD kaynakları opsiyoneldir; temel RAG demo'sunda CWE + OWASP yeterlidir.
 - **WSL içinden Windows Ollama kullanımı:** Bu rehber Ubuntu içine kurulan Ollama'yı anlatır. Windows tarafında Ollama zaten çalışıyorsa ikinci servis kurmak yerine `config.toml` içindeki `[ollama] host` değerini erişilebilir Windows Ollama adresine ayarlayın.
 
-## 11. Lisans ve arşiv içeriği
+## 11. Temiz kurulumda gözlenenler
+
+27 Aralık 2026'da arşiv boş bir WSL 2 dizininde Ubuntu 24.04, Python 3.12, ChromaDB 1.5.9 ve Ollama 0.16.1 ile denendi. Çevrim içi kaynaklar güncellendikçe kayıt sayıları değişebilir.
+
+| Kontrol | Gözlem |
+|---|---|
+| Kurulum | Ubuntu'da `unzip` eksikti. Windows'taki mevcut model listesi WSL'deki servisten farklıydı. Adım 3 ve 4 bu iki durumu kapsar. |
+| Doğrulama | `pip check` ve 69 birim testi geçti. Manifest doğrulandı. 14 eski örneğin ilk kaynağı bilinmediği için uyarı alındı. |
+| İndeks | 5.724 bilgi kaydı ve 774 kod vektörü yazıldı. 665 kaynak örneğe 109 güvenli karşı örnek eklendi. Bir bilgi kaydında alternatif metin biçimiyle tekrar deneme başarılı oldu. |
+| Arama | İki aramanın da ilk sonucu CWE-89 ile ilgiliydi. |
+| Demo | İncelenen 89 satırda cevap etiketi yoktu. İlk model yüklemesi yaklaşık 70 saniye sürdü. Altı bulgu içeren JSON, Markdown ve SARIF raporları üretildi. Model hatası veya kırpılan yanıt yoktu. |
+
+Tarama komutunun tamamlanması tek başına geçerli bir rapor alındığını göstermez. JSON raporunda `errors` boş, `truncated_chunks` sıfır olmalıdır. Aşağıdaki kontrol son demo raporunu okur.
+
+```bash
+python - <<'PY'
+import json
+from pathlib import Path
+
+report = max(Path("reports").glob("scan_shop_api.py_*.json"), key=lambda p: p.stat().st_mtime)
+data = json.loads(report.read_text(encoding="utf-8"))
+assert data["chunks"] > 0 and not data["errors"] and data["truncated_chunks"] == 0
+assert all(report.with_suffix(ext).is_file() for ext in (".md", ".sarif"))
+print(report, len(data["findings"]), "bulgu")
+PY
+```
+
+## 12. Lisans ve arşiv içeriği
 
 `rag.zip`, proje kaynaklarını, README'yi, MIT lisansını ve bu çalıştırma rehberini içerir. Model ağırlıkları, ham indirmeler, oluşturulmuş veriler, benchmark sonuçları ve ChromaDB indeksi arşive eklenmez; rehber temel CWE/OWASP bilgisini ve indeksi yerel olarak yeniden oluşturmayı anlatır.
 
