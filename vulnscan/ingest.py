@@ -110,14 +110,19 @@ def _validate_vectors(vectors: list[list[float]], expected: int) -> None:
             raise OllamaError(f"embedding response contains a non-finite vector at batch offset {index}")
 
 
+def _nonfinite_error(exc: OllamaError) -> bool:
+    message = str(exc).lower()
+    return "unsupported value: nan" in message or "non-finite vector" in message
+
+
 def _embed_docs(client: OllamaClient, model: str, docs: list[tuple], batch: int,
                 collection: str) -> tuple[list[list[float]], list[str]]:
     """Embed document tuples, isolating Ollama NaN batches and recovering a single record.
 
     Ollama/BGE-M3 can return HTTP 500 with `unsupported value: NaN` for a batch
     containing one problematic input. Split only that specific failure until
-    the record is identified; retry the record with explicit title/content
-    labels. Any other failure aborts before the existing collection is touched.
+    the record is identified. Retry alternate text layouts without dropping a
+    record. Other failures abort before the existing collection is touched.
     """
     vectors: list[list[float]] = []
     fallback_ids: list[str] = []
@@ -129,9 +134,7 @@ def _embed_docs(client: OllamaClient, model: str, docs: list[tuple], batch: int,
             _validate_vectors(result, len(part))
             return result
         except OllamaError as exc:
-            message = str(exc).lower()
-            recoverable = "unsupported value: nan" in message or "non-finite vector" in message
-            if not recoverable:
+            if not _nonfinite_error(exc):
                 raise
             if len(part) > 1:
                 midpoint = len(part) // 2
@@ -141,17 +144,23 @@ def _embed_docs(client: OllamaClient, model: str, docs: list[tuple], batch: int,
             metadata = doc[3]
             title = str(metadata.get("title") or doc[0])
             body = str(doc[2] or doc[1])[:4000]
-            alternate = document_text(model, f"Title: {title}\nContent: {body}")
-            try:
-                recovered = client.embed(model, [alternate], batch_size=1)
-                _validate_vectors(recovered, 1)
-            except OllamaError as retry_exc:
-                raise OllamaError(
-                    f"embedding failed for {collection} record {doc[0]} with the original and "
-                    f"title/content fallback: {retry_exc}"
-                ) from retry_exc
-            fallback_ids.append(doc[0])
-            return recovered
+            layouts = [f"Title: {title}\nContent: {body}"]
+            if collection == "cves":
+                # Some short descriptions still yield NaN with title/content.
+                # Keep the original ID and CWE in metadata for every layout.
+                layouts.extend([f"Security advisory: {doc[1][:4000]}", body])
+            for index, text in enumerate(layouts):
+                try:
+                    recovered = client.embed(model, [document_text(model, text)], batch_size=1)
+                    _validate_vectors(recovered, 1)
+                except OllamaError as retry_exc:
+                    if _nonfinite_error(retry_exc) and index + 1 < len(layouts):
+                        continue
+                    raise OllamaError(
+                        f"embedding failed for {collection} record {doc[0]}: {retry_exc}"
+                    ) from retry_exc
+                fallback_ids.append(doc[0])
+                return recovered
 
     for start in range(0, len(docs), batch):
         vectors.extend(embed_part(docs[start:start + batch]))
