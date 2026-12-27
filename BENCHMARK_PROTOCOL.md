@@ -61,7 +61,7 @@ Benchmark kaynakları `benchmark/src/` altındadır. `VULN:CWE-...` marker'ları
 # Eski, tarihsel 50 dosyalık karşılaştırma
 .venv/bin/python -m vulnscan bench --split baseline --model qwen2.5-coder:7b
 
-# Düzeltmeler bitince yeni, bağımsız holdout kümesini son kez çalıştır
+# Daha önce sonuçları incelenen holdout için yeniden ölçüm (final testi değildir)
 .venv/bin/python -m vulnscan bench --split holdout --model qwen2.5-coder:7b
 ```
 
@@ -73,22 +73,17 @@ Raporlar yerel `reports/` dizinine yazılır ve Git'e eklenmez. Bir sonuç alın
 2. Geliştirme benchmark'ında her false positive, false negative ve hatalı CWE/satır konumunu vaka bazında inceleyin.
 3. Sorunu kök nedenine ayırın: dil algılama, statik ipucu, RAG retrieval, prompt/LLM yorumu, çıktı ayrıştırma veya etiket hatası.
 4. Bir düzeltme ekleyin ve ilgili unit/regression testini yazın. Geliştirme benchmark'ını yeniden çalıştırıp diğer dil/CWE hücrelerinde gerileme olup olmadığını kontrol edin.
-5. RAG veya model ayarlarını holdout sonuçlarına bakarak değiştirmeyin. Değişiklikler sabitlendikten sonra holdout'u tek son değerlendirme olarak çalıştırın.
+5. RAG veya model ayarlarını holdout sonuçlarına bakarak değiştirmeyin. Final değerlendirmesi için ayarlar sabitlenene kadar hiç incelenmemiş bağımsız vakalar kullanın.
 
-Raporlardaki TP/FP/FN ve precision/recall/F1 hem toplam hem dil ve CWE kırılımında yorumlanır. Farklı CWE'deki bir bulgu, hedef CWE'nin false positive'i sayılmamalıdır; kendi CWE hücresinde raporlanır. Satır konumu başarısı `location_recall` ile, güvenli dosyalardaki bulgular `safe_file_fp` ile ayrıca izlenir. Otomatik üretilen düzeltmeler ayrıca insan tarafından güvenlik ve davranış korunumu açısından incelenmelidir.
+Raporlardaki TP/FP/FN ve precision/recall/F1 hem toplam hem dil ve CWE kırılımında yorumlanır. Farklı CWE'deki bir bulgu, hedef CWE'nin false positive'i sayılmamalıdır; kendi CWE hücresinde raporlanır. Satır konumu başarısı `location_recall` ile, güvenli dosyalardaki toplam yanlış alarm sayısı `safe_file_fp` ile izlenir. En az bir yanlış alarm alan güvenli dosya sayısı `safe_files_with_fp`, payda ise `safe_files` alanındadır. Otomatik üretilen düzeltmeler ayrıca insan tarafından güvenlik ve davranış korunumu açısından incelenmelidir.
 
-## 10 Aralık 2026 doğrulama koşusu
+## Dosya adı sızıntısı ve geçerli ölçümler
 
-Yerel `qwen2.5-coder:7b` modeli ve RAG+hints açıkken, 10 Aralık 2026 tarihinde GPU üzerinde iki koşu alındı. Ollama süreç listesi iki modelin de `%100 GPU` olarak yerleştiğini gösterdi. Her iki raporda da model/embedding API hatası ve kırpılmış chunk sayısı sıfırdı.
+10 Aralık 2026 tarihli geliştirme ve holdout sonuçları geçersizdir. Model, kaynak dosyanın adından beklenen sınıfı ve CWE numarasını öğrenebiliyordu. Eski skorlar sunumda veya model karşılaştırmasında kullanılmamalıdır. Yeni bir final skoru henüz yayımlanmadı.
 
-| Split | Dosya | TP | FP | FN | Precision | Recall | F1 | Konum recall | Güvenli dosya FP | Süre |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| dev | 84 (82 etiket) | 69 | 24 | 13 | 0,742 | 0,841 | 0,789 | 0,927 | 17 | 512,7 sn |
-| holdout | 90 (45 etiket) | 41 | 13 | 4 | 0,759 | 0,911 | 0,828 | 1,000 | 9 | 337,6 sn |
+`bench`, split ve `--only` seçimini gerçek yollarla yapar. Etiketleri temizlenmiş dosyaları geçici bir dizine kopyalayıp tarayıcıya yalnızca `java/file_012.java` gibi adlar verir. Numaralar, sıralı açık/güvenli çiftlerin numara paritesini ele vermemesi için yol özetine göre atanır. Bulgular, parça istatistikleri, hatalar ve isteğe bağlı JSONL izleri özgün yollara geri çevrilir. Bu işlem yalnızca `bench` için geçerlidir. Etiketli kaynakları doğrudan `scan` ile değerlendirmeyin.
 
-Holdout'ta dokuz dilin her birinde en az bir bulgu doğru CWE ve konumla eşleşti. Dört kaçırılan bulgunun tamamı CWE-79/XSS idi; Java, JavaScript, Kotlin ve TypeScript örnekleri model tarafından çoğunlukla CWE-89 olarak sınıflandırıldı. Güvenli örneklerde path traversal, SQLi ve birkaç diğer CWE için false positive'ler oluştu. Bu sonuçlar hata türlerini gösterir; her dil/CWE hücresinde tek açık örneği bulunduğundan performans garantisi veya güçlü istatistiksel genelleme değildir.
-
-Raporlar üretildikten sonra yerel ve Git dışı `reports/` dizinine kaydedilir. Bu koşuların dosya adları `bench_qwen2.5-coder-7b_rag-hints_20261210-224421.json` (dev) ve `bench_qwen2.5-coder-7b_rag-hints_20261210-225018.json` (holdout) şeklindedir. Bunlar `rag.zip` içine konmaz.
+Karşılaştırma için raporda `filename_policy` değeri `neutral-v1` olmalıdır. `compare` eski raporları atlar. Aynı veri kümesini, split'i ve ayarları kullandığınızı ayrıca doğrulayın. Önceden sonuçları incelenmiş bir küme, adları değiştirildiğinde yeniden bağımsız bir final testine dönüşmez.
 
 ## Kapsam dışı ve destek iddiası
 

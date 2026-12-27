@@ -10,7 +10,7 @@ from unittest.mock import patch
 from rich.console import Console
 
 from vulnscan.config import load_config
-from vulnscan.evaluate import run_benchmark
+from vulnscan.evaluate import compare, run_benchmark, score
 from vulnscan.ollama_client import ChatResult, OllamaError
 from vulnscan.retriever import RetrievedContext
 
@@ -75,3 +75,18 @@ class BlindBenchmarkTests(unittest.TestCase):
         report = run_benchmark(self.cfg, only="round_safe", use_rag=False, console=self.console)
         self.assertEqual(report["files"], 1)
         self.assertEqual(report["errors"], [f"{self.negative}:1-1: not reachable: offline"])
+
+    def test_two_alarms_on_one_safe_file_count_as_one_affected_file(self):
+        findings = [{"file": self.negative, "line": n, "cwe": "CWE-79", "confidence": 1, "title": ""}
+                    for n in (1, 10)]
+        metrics = score(findings, {self.negative: [], "java/other.java": []}, tolerance=0)
+        self.assertEqual(metrics["safe_file_fp"], 2)
+        self.assertEqual(metrics["safe_files_with_fp"], 1)
+        self.assertEqual(metrics["safe_files"], 2)
+
+    def test_unblinded_reports_are_not_ranked(self):
+        legacy = self.root / "old.json"
+        legacy.write_text(json.dumps({"model": "leaky-model", "metrics": {"f1": 1}}))
+        compare([legacy], self.console)
+        self.assertIn("Skipped 1", self.console.file.getvalue())
+        self.assertNotIn("leaky-model", self.console.file.getvalue())
