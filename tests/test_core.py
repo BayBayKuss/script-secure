@@ -229,6 +229,15 @@ class ParseTests(unittest.TestCase):
         )
 
 
+class HintSpeedTests(unittest.TestCase):
+    def test_object_lookup_rules_stay_fast_on_hostile_lines(self):
+        import time
+        for language, line in (("javascript", "db.query('" + "select where id " * 120), ("go", "db.Query(" + "where id " * 200)):
+            started = time.perf_counter()
+            find_hints(line + "req.params", language)
+            self.assertLess(time.perf_counter() - started, 1.0)
+
+
 class FamilyTests(unittest.TestCase):
     def test_related_cwes(self):
         self.assertTrue(same_family("CWE-77", "CWE-78"))
