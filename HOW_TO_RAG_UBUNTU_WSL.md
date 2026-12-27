@@ -201,14 +201,14 @@ NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. `doctor` �
 
 ## 10. Sık karşılaşılan sorunlar
 
-- **`Ollama is not reachable`:** Başka terminalde `ollama serve` başlatın; ardından `ollama list` çalıştırın.
-- **Model bulunamadı:** `config.toml` içindeki model adının `ollama list` çıktısındaki tag ile aynı olduğuna bakın.
-- **Embedding modeli uyuşmuyor:** `config.toml` içindeki `embed_model` indeks kurarken kullanılan modelle aynı olmalı; değiştiyse ilgili koleksiyonları yeniden `ingest` edin.
-- **`vector index is empty`:** Önce `download`, sonra `build`, ardından `ingest --only knowledge,code_examples` çalıştırın.
-- **Embedding isteğinde Ollama HTTP 500 / `unsupported value: NaN`:** Güncel `ingest` kodu bu hatalı batch'i ikiye bölerek sorunlu kaydı bulur ve tek kayıt için `Title: ... / Content: ...` biçiminde yeniden dener. Başarılı fallback kayıt kimliği indeks manifestindeki `embedding_fallbacks` alanına yazılır. Koleksiyon, tüm kayıtlar için vektörler doğrulanmadan silinmez; başka bir embedding hatası oluşursa önceki koleksiyon korunur. Tek kayıt fallback ile de gömülemiyorsa hata mesajında collection ve kayıt kimliği görünür; Ollama servisi/model etiketi kontrol edilip hata kaydıyla birlikte yeniden denenmelidir. Fallback listesi manifestteyse ingestion başarıyla tamamlanmış ve bu kayıt farklı bir metin düzeniyle embedding almış demektir.
-- **Bellek yetersiz/yavaş:** LLM'i 7B'den 3B'ye alın; `config.toml`'ı değiştirip modeli indirin. Embedding modeli ayrı çalıştığı için ilk indeksleme zaman alabilir.
-- **İndirme kesiliyor:** İlgili `download --only ...` adımını yeniden çalıştırın. NVD kaynakları opsiyoneldir; temel RAG demo'sunda CWE + OWASP yeterlidir.
-- **WSL içinden Windows Ollama kullanımı:** Bu rehber Ubuntu içine kurulan Ollama'yı anlatır. Windows tarafında Ollama zaten çalışıyorsa ikinci servis kurmak yerine `config.toml` içindeki `[ollama] host` değerini erişilebilir Windows Ollama adresine ayarlayın.
+| Belirti | Yapılacak kontrol |
+|---|---|
+| `Ollama is not reachable` | Ubuntu'da `ollama serve` başlatın. İkinci terminalde `ollama list` çalıştırın. |
+| Model bulunamadı | Model etiketlerini 4. adımdaki gibi doğrulayın. İki servis açıksa `curl -s http://localhost:11434/api/tags` ile projenin gördüğü listeyi de kontrol edin. |
+| `MISMATCH` veya `vector index is empty` | Eski bir modelin indeksini kullanmayın. 5 ve 6. adımları boş bir dizinde uygulayın. CVE kullanıyorsanız 9. adımı da tekrarlayın. |
+| Embedding sırasında HTTP 500 ve `unsupported value: NaN` | İndeksleyici ilgili grubu bölerek hatalı kaydı ayırır. Başlık ve içerikle tekrar dener. CVE kaydı için gerekirse farklı bir başlık, ardından tek başına açıklama denenir. Başarıyla kurtarılan kimlikler `vectordb/manifest.json` dosyasındaki `embedding_fallbacks` alanına yazılır. Tüm denemeler başarısız olursa işlem kayıt kimliğini bildirip durur. |
+| Başlangıçta yanıt yok | `ollama ps` ve boş belleği kontrol edin. İlk yükleme sonraki çağrılardan uzun sürebilir. Gerekirse 4. adımdaki 3B kod modelini seçin. |
+| İndirme yarıda kaldı | `download --only` ile yalnızca eksik kaynağı yeniden indirin. Ardından `build` ve ilgili `ingest` adımını tekrarlayın. |
 
 ## 11. Temiz kurulumda gözlenenler
 
@@ -217,7 +217,7 @@ NVD erişimi yavaş olabilir ve API hız sınırlarına takılabilir. `doctor` �
 | Kontrol | Gözlem |
 |---|---|
 | Kurulum | Ubuntu'da `unzip` eksikti. Windows'taki mevcut model listesi WSL'deki servisten farklıydı. Adım 3 ve 4 bu iki durumu kapsar. |
-| Doğrulama | `pip check` ve 69 birim testi geçti. Manifest doğrulandı. 14 eski örneğin ilk kaynağı bilinmediği için uyarı alındı. |
+| Doğrulama | `pip check` ve 73 birim testi geçti. Manifest doğrulandı. 14 eski örneğin ilk kaynağı bilinmediği için uyarı alındı. |
 | İndeks | 5.724 bilgi kaydı ve 774 kod vektörü yazıldı. 665 kaynak örneğe 109 güvenli karşı örnek eklendi. Bir bilgi kaydında alternatif metin biçimiyle tekrar deneme başarılı oldu. |
 | Arama | İki aramanın da ilk sonucu CWE-89 ile ilgiliydi. |
 | Demo | İncelenen 89 satırda cevap etiketi yoktu. İlk model yüklemesi yaklaşık 70 saniye sürdü. Altı bulgu içeren JSON, Markdown ve SARIF raporları üretildi. Model hatası veya kırpılan yanıt yoktu. |
