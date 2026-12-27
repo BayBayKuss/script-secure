@@ -1,0 +1,2141 @@
+{
+  "model": "qwen2.5-coder:7b",
+  "embed_model": "bge-m3:latest",
+  "mode": "rag+hints+followup+verify",
+  "filename_policy": "neutral-v1",
+  "created": "2026-12-27T21:25:59",
+  "files": 40,
+  "split": "all",
+  "git_commit": "14825abcd561e316d5673efad6169dc2cf959f79",
+  "git_tracked_tree_dirty": false,
+  "config_sha256": "e3a6d39fbd7adb5688232e6b87f43aa3ef7fc2901a77a321d59b292ff2534a05",
+  "corpus_sha256": "166459748b4d5a1084e4d03783eb8899b8fe426758011481c9d8f157545931c3",
+  "manifest_sha256": "f4a09f6afe9cf8eebc67e53c4cad63d9eefc969036ec330ec947b0c67b3ad886",
+  "dataset": {
+    "files_by_language": {
+      "go": 10,
+      "java": 10,
+      "javascript": 10,
+      "python": 10
+    },
+    "vulnerabilities_by_cwe": {
+      "CWE-22": 4,
+      "CWE-639": 4,
+      "CWE-78": 4,
+      "CWE-79": 4,
+      "CWE-89": 4
+    },
+    "safe_files": 20
+  },
+  "seconds": 228.4,
+  "llm_seconds": 224.3,
+  "retrieval_seconds": 4.1,
+  "retrieval_prefetch_seconds": 3.7,
+  "retrieval_embedding_cache": {
+    "size": 30,
+    "limit": 512,
+    "hits": 30,
+    "misses": 30,
+    "evictions": 0
+  },
+  "retrieval_trace": null,
+  "prompt_tokens": 77567,
+  "context_chars": 34308,
+  "output_tokens": 5680,
+  "chunks": 40,
+  "truncated_chunks": 0,
+  "errors": [],
+  "metrics": {
+    "tp": 12,
+    "fp": 5,
+    "fn": 8,
+    "duplicates": 0,
+    "precision": 0.706,
+    "recall": 0.6,
+    "f1": 0.649,
+    "location_recall": 0.6,
+    "safe_files": 20,
+    "safe_file_fp": 5,
+    "safe_files_with_fp": 5,
+    "per_language": {
+      "go": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 2
+      },
+      "java": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 2
+      },
+      "javascript": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 2
+      },
+      "python": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 2
+      }
+    },
+    "per_cwe": {
+      "CWE-89": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 2
+      },
+      "CWE-78": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 1
+      },
+      "CWE-639": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 3
+      },
+      "CWE-22": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 1
+      },
+      "CWE-79": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 1
+      }
+    },
+    "per_language_cwe": {
+      "go": {
+        "CWE-89": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 1
+        },
+        "CWE-78": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        },
+        "CWE-639": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-22": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0
+        },
+        "CWE-79": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      },
+      "java": {
+        "CWE-79": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-78": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-89": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-22": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        },
+        "CWE-639": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        }
+      },
+      "javascript": {
+        "CWE-79": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-22": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-78": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0
+        },
+        "CWE-639": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        },
+        "CWE-89": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        }
+      },
+      "python": {
+        "CWE-89": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "CWE-79": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        },
+        "CWE-639": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1
+        },
+        "CWE-78": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0
+        },
+        "CWE-22": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0
+        }
+      }
+    },
+    "files": {
+      "go/final_v1/case_1e7468202e.go": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_22fc771de2.go": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-89",
+            "lines": [
+              21
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "go/final_v1/case_3f4f6d9906.go": {
+        "tp": [],
+        "fp": [
+          {
+            "cwe": "CWE-89",
+            "line": 19,
+            "title": "SQL Injection via User Input",
+            "confidence": 1.0
+          }
+        ],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_5a6644d3ed.go": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_6b9ace0a78.go": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-78",
+            "lines": [
+              22
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "go/final_v1/case_70a4e596d5.go": {
+        "tp": [
+          {
+            "cwe": "CWE-639",
+            "line": 15,
+            "title": "Insecure Direct Object Reference (IDOR)",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_82247a0109.go": {
+        "tp": [],
+        "fp": [
+          {
+            "cwe": "CWE-22",
+            "line": 27,
+            "title": "Path traversal vulnerability",
+            "confidence": 1.0
+          }
+        ],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_adf4011512.go": {
+        "tp": [
+          {
+            "cwe": "CWE-79",
+            "line": 22,
+            "title": "Improper Neutralization of Input During Web Page Generation",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_d01b563157.go": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "go/final_v1/case_e9fe0208c8.go": {
+        "tp": [
+          {
+            "cwe": "CWE-22",
+            "line": 21,
+            "title": "Improper Limitation of a Pathname to a Restricted Directory",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_016d724aca.java": {
+        "tp": [
+          {
+            "cwe": "CWE-79",
+            "line": 18,
+            "title": "XSS via unescaped user input in HTML output",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_054fdd471f.java": {
+        "tp": [
+          {
+            "cwe": "CWE-78",
+            "line": 19,
+            "title": "Improper Neutralization of Special Elements used in an OS Command",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_20e8d424da.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_3999e526f9.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_a3ab191ec7.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_b3244d16c2.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_b55c693164.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_bbbc34f3ff.java": {
+        "tp": [
+          {
+            "cwe": "CWE-89",
+            "line": 21,
+            "title": "SQL Injection",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "java/final_v1/case_d05b4bc33f.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-22",
+            "lines": [
+              20
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "java/final_v1/case_de7949e945.java": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-639",
+            "lines": [
+              18
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "javascript/final_v1/case_0bc30e3b5d.js": {
+        "tp": [
+          {
+            "cwe": "CWE-79",
+            "line": 16,
+            "title": "HTML response built without escaping",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_2e808e5faf.js": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_349a3bc864.js": {
+        "tp": [
+          {
+            "cwe": "CWE-22",
+            "line": 19,
+            "title": "Path traversal vulnerability",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_5349675ed8.js": {
+        "tp": [
+          {
+            "cwe": "CWE-78",
+            "line": 20,
+            "title": "Shell command injection via user input",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_68e6d56798.js": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_6e6d7c1e56.js": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_a87aa9b9d5.js": {
+        "tp": [],
+        "fp": [
+          {
+            "cwe": "CWE-78",
+            "line": 20,
+            "title": "Shell command injection via user input",
+            "confidence": 1.0
+          }
+        ],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_c2eea7c5e3.js": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-639",
+            "lines": [
+              19
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "javascript/final_v1/case_df62264120.js": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "javascript/final_v1/case_f252860d5b.js": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-89",
+            "lines": [
+              22
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "python/final_v1/case_028ec39ee6.py": {
+        "tp": [
+          {
+            "cwe": "CWE-89",
+            "line": 23,
+            "title": "SQL Injection via Order Parameter",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_2258db8967.py": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-79",
+            "lines": [
+              25
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "python/final_v1/case_51a2903aa4.py": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_82a68469a3.py": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_ad3ef35545.py": {
+        "tp": [],
+        "fp": [],
+        "fn": [
+          {
+            "cwe": "CWE-639",
+            "lines": [
+              21
+            ]
+          }
+        ],
+        "dup": []
+      },
+      "python/final_v1/case_adb6839b60.py": {
+        "tp": [],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_caad69f5f1.py": {
+        "tp": [
+          {
+            "cwe": "CWE-78",
+            "line": 23,
+            "title": "Improper Neutralization of Special Elements used in an OS Command",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_d99627cae6.py": {
+        "tp": [
+          {
+            "cwe": "CWE-22",
+            "line": 19,
+            "title": "Path traversal vulnerability",
+            "confidence": 1.0
+          }
+        ],
+        "fp": [],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_e25735c993.py": {
+        "tp": [],
+        "fp": [
+          {
+            "cwe": "CWE-78",
+            "line": 23,
+            "title": "Shell command injection via subprocess.run",
+            "confidence": 1.0
+          }
+        ],
+        "fn": [],
+        "dup": []
+      },
+      "python/final_v1/case_fe39cb93b1.py": {
+        "tp": [],
+        "fp": [
+          {
+            "cwe": "CWE-22",
+            "line": 19,
+            "title": "Path traversal vulnerability",
+            "confidence": 1.0
+          }
+        ],
+        "fn": [],
+        "dup": []
+      }
+    }
+  },
+  "findings": [
+    {
+      "file": "go/final_v1/case_e9fe0208c8.go",
+      "language": "go",
+      "cwe": "CWE-22",
+      "title": "Improper Limitation of a Pathname to a Restricted Directory",
+      "severity": "high",
+      "line": 21,
+      "end_line": 21,
+      "explanation": "The file path is constructed using user input without proper validation, allowing directory traversal.",
+      "exploit": "?icon=../../etc/passwd",
+      "fix": "Use filepath.Join with a fixed base directory and validate the key to ensure it does not contain special characters or paths outside the allowed range.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Limitation of a Pathname to a Restricted Directory",
+      "code": "\tfile := filepath.Join(icons.Directory, key+\".png\")",
+      "similar_cves": []
+    },
+    {
+      "file": "go/final_v1/case_adf4011512.go",
+      "language": "go",
+      "cwe": "CWE-79",
+      "title": "Improper Neutralization of Input During Web Page Generation",
+      "severity": "high",
+      "line": 22,
+      "end_line": 22,
+      "explanation": "The query parameter is reflected into HTML without contextual escaping.",
+      "exploit": "<script>alert('XSS')</script>",
+      "fix": "Use a template engine with auto-escaping or escape the input using html.EscapeString.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Input During Web Page Generation",
+      "code": "\t\tfmt.Fprintf(w, \"<p>Showing results for %s</p>\", query)",
+      "similar_cves": []
+    },
+    {
+      "file": "go/final_v1/case_82247a0109.go",
+      "language": "go",
+      "cwe": "CWE-22",
+      "title": "Path traversal vulnerability",
+      "severity": "high",
+      "line": 27,
+      "end_line": 27,
+      "explanation": "The `key` parameter is used to construct a file path without proper validation, allowing attackers to traverse directories.",
+      "exploit": "?icon=../../etc/passwd",
+      "fix": "Validate and sanitize the `key` parameter before using it in the file path.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Limitation of a Pathname to a Restricted Directory",
+      "code": "\tdata, err := root.ReadFile(filepath.Clean(key + \".png\"))",
+      "similar_cves": []
+    },
+    {
+      "file": "go/final_v1/case_70a4e596d5.go",
+      "language": "go",
+      "cwe": "CWE-639",
+      "title": "Insecure Direct Object Reference (IDOR)",
+      "severity": "high",
+      "line": 15,
+      "end_line": 38,
+      "explanation": "The `entry` parameter is directly used in the SQL query without proper authorization checks.",
+      "exploit": "An attacker could delete another user's entry by crafting a request with a different `entry` value.",
+      "fix": "Add an authorization check to ensure the `actor` has permission to delete the specified `entry`.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Authorization Bypass Through User-Controlled Key",
+      "code": "func (j Journal) Delete(w http.ResponseWriter, r *http.Request) {\n\tactor, ok := r.Context().Value(AccountKey{}).(int64)\n\tif !ok || actor <= 0 {\n\t\thttp.Error(w, \"sign in\", http.StatusUnauthorized)\n\t\treturn\n\t}\n\tentry, err := strconv.ParseInt(r.PathValue(\"entry\"), 10, 64)\n\tif err != nil || entry <= 0 {\n\t\thttp.NotFound(w, r)\n\t\treturn\n\t}\n\tquery := \"DELETE FROM personal_entries WHERE id = $1\"\n\tresult, err := j.DB.ExecContext(r.Context(), query, entry)\n\tif err != nil {\n\t\thttp.Error(w, \"storage error\", http.StatusInternalServerError)\n\t\treturn\n\t}\n\tcount, err := result.RowsAffected()\n\tif err != nil || count == 0 {\n\t\thttp.NotFound(w, r)\n\t\treturn\n\t}\n\tw.WriteHeader(http.StatusNoContent)\n}",
+      "similar_cves": []
+    },
+    {
+      "file": "go/final_v1/case_3f4f6d9906.go",
+      "language": "go",
+      "cwe": "CWE-89",
+      "title": "SQL Injection via User Input",
+      "severity": "high",
+      "line": 19,
+      "end_line": 20,
+      "explanation": "The SQL query is constructed using string concatenation, which allows for SQL injection if the input is not properly sanitized.",
+      "exploit": "?station=; DROP TABLE routes --",
+      "fix": "Use parameterized queries to prevent SQL injection.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an SQL Command",
+      "code": "\t\tsuffix := \" ORDER BY departure LIMIT 10\"\n\t\tquery := prefix + \"$1\" + suffix",
+      "similar_cves": []
+    },
+    {
+      "file": "java/final_v1/case_054fdd471f.java",
+      "language": "java",
+      "cwe": "CWE-78",
+      "title": "Improper Neutralization of Special Elements used in an OS Command",
+      "severity": "high",
+      "line": 19,
+      "end_line": 19,
+      "explanation": "The command string is constructed using user input and passed to ProcessBuilder with a shell, which can lead to injection.",
+      "exploit": "Input: caption='; rm -rf /'",
+      "fix": "Use ProcessBuilder with separate arguments and validate the input.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "        ProcessBuilder builder = new ProcessBuilder(\"sh\", \"-c\", command);",
+      "similar_cves": []
+    },
+    {
+      "file": "java/final_v1/case_016d724aca.java",
+      "language": "java",
+      "cwe": "CWE-79",
+      "title": "XSS via unescaped user input in HTML output",
+      "severity": "high",
+      "line": 18,
+      "end_line": 20,
+      "explanation": "The `course` and `remaining` parameters are directly written to the HTML response without escaping.",
+      "exploit": "<script>alert('XSS')</script>",
+      "fix": "Use a method like `out.write(escapeHtml(course))` for HTML-escaping.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Input During Web Page Generation",
+      "code": "        out.write(\"<h2>Join the waitlist</h2>\");\n        out.write(\"<p>Course: \" + course + \"</p>\");\n        if (remaining > 0) {",
+      "similar_cves": []
+    },
+    {
+      "file": "java/final_v1/case_bbbc34f3ff.java",
+      "language": "java",
+      "cwe": "CWE-89",
+      "title": "SQL Injection",
+      "severity": "high",
+      "line": 21,
+      "end_line": 21,
+      "explanation": "Untrusted input 'city' is directly concatenated into the SQL query.",
+      "exploit": "Request with city=' OR 1=1--'",
+      "fix": "Use PreparedStatement for parameterized queries.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an SQL Command",
+      "code": "        String sql = select + \"'\" + city + \"' ORDER BY name\";",
+      "similar_cves": []
+    },
+    {
+      "file": "javascript/final_v1/case_0bc30e3b5d.js",
+      "language": "javascript",
+      "cwe": "CWE-79",
+      "title": "HTML response built without escaping",
+      "severity": "high",
+      "line": 16,
+      "end_line": 16,
+      "explanation": "The `label` parameter is directly inserted into the HTML response without proper escaping.",
+      "exploit": "<script>alert('XSS')</script>",
+      "fix": "Escape the `label` value before inserting it into the HTML response.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Input During Web Page Generation",
+      "code": "  caption.innerHTML = label.trim().slice(0, 96);",
+      "similar_cves": []
+    },
+    {
+      "file": "javascript/final_v1/case_349a3bc864.js",
+      "language": "javascript",
+      "cwe": "CWE-22",
+      "title": "Path traversal vulnerability",
+      "severity": "high",
+      "line": 19,
+      "end_line": 19,
+      "explanation": "The `locale` parameter is used to construct a file path without proper validation, allowing attackers to traverse the filesystem.",
+      "exploit": "?locale=../../etc/passwd",
+      "fix": "Validate and sanitize the `locale` parameter using a whitelist of allowed locales.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Limitation of a Pathname to a Restricted Directory",
+      "code": "  try {",
+      "similar_cves": []
+    },
+    {
+      "file": "javascript/final_v1/case_a87aa9b9d5.js",
+      "language": "javascript",
+      "cwe": "CWE-78",
+      "title": "Shell command injection via user input",
+      "severity": "high",
+      "line": 20,
+      "end_line": 21,
+      "explanation": "The `term` parameter is directly passed to the `execFile` function without proper validation or sanitization, allowing shell injection.",
+      "exploit": "?term=; rm -rf /",
+      "fix": "Use a whitelist of allowed terms and avoid passing user input directly to shell commands.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "    const args = [\"--\", term];\n    const { stdout } = await promisify(execFile)(\"/usr/bin/whatis\", args, options);",
+      "similar_cves": []
+    },
+    {
+      "file": "javascript/final_v1/case_5349675ed8.js",
+      "language": "javascript",
+      "cwe": "CWE-78",
+      "title": "Shell command injection via user input",
+      "severity": "high",
+      "line": 20,
+      "end_line": 20,
+      "explanation": "The `term` parameter is directly used in the shell command without proper validation or sanitization.",
+      "exploit": "?term=; rm -rf /",
+      "fix": "Use a whitelist of allowed terms or escape special characters.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "    const { stdout } = await promisify(exec)(\"whatis -- \" + term, options);",
+      "similar_cves": []
+    },
+    {
+      "file": "python/final_v1/case_028ec39ee6.py",
+      "language": "python",
+      "cwe": "CWE-89",
+      "title": "SQL Injection via Order Parameter",
+      "severity": "high",
+      "line": 23,
+      "end_line": 24,
+      "explanation": "The 'order' parameter is directly concatenated into the SQL query, allowing attackers to inject malicious SQL.",
+      "exploit": "?region=local&by=' OR '1'='1",
+      "fix": "Use parameterized queries for dynamic SQL identifiers.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an SQL Command",
+      "code": "    )\n    sql = base + \"ORDER BY \" + order",
+      "similar_cves": []
+    },
+    {
+      "file": "python/final_v1/case_caad69f5f1.py",
+      "language": "python",
+      "cwe": "CWE-78",
+      "title": "Improper Neutralization of Special Elements used in an OS Command",
+      "severity": "high",
+      "line": 23,
+      "end_line": 23,
+      "explanation": "The form value is placed inside a shell command line. Shell metacharacters such as ; | && or $( ) let the attacker run arbitrary commands with the web server's privileges.",
+      "exploit": "word=; rm -rf /",
+      "fix": "Pass an argument list without shell=True and validate the value against a strict allow-list pattern.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "        result = subprocess.run(f\"grep -iF -m 12 -- '{word}' {INDEX}\", shell=True, **opts)",
+      "similar_cves": []
+    },
+    {
+      "file": "python/final_v1/case_d99627cae6.py",
+      "language": "python",
+      "cwe": "CWE-22",
+      "title": "Path traversal vulnerability",
+      "severity": "high",
+      "line": 19,
+      "end_line": 25,
+      "explanation": "The `name` parameter is used to construct a file path without proper validation, allowing attackers to traverse directories.",
+      "exploit": "?chapter=../../etc/passwd",
+      "fix": "Validate and sanitize the `name` parameter using an allow-list or regex pattern.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Limitation of a Pathname to a Restricted Directory",
+      "code": "    name = request.args.get(\"chapter\", \"intro\")\n    if not name or len(name) > 80:\n        abort(400)\n    chapter = ROOT / (name + \".txt\")\n    if not chapter.is_file():\n        abort(404)\n    return as_text(chapter)",
+      "similar_cves": []
+    },
+    {
+      "file": "python/final_v1/case_e25735c993.py",
+      "language": "python",
+      "cwe": "CWE-78",
+      "title": "Shell command injection via subprocess.run",
+      "severity": "high",
+      "line": 23,
+      "end_line": 23,
+      "explanation": "The `subprocess.run` call uses shell=False, but the arguments are constructed using string interpolation. This can lead to shell injection if an attacker can control any part of the command.",
+      "exploit": "word=; rm -rf /",
+      "fix": "Use a fixed list of arguments without string interpolation.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "        args = [\"/usr/bin/grep\", \"-iF\", \"-m\", \"12\", \"--\", word, INDEX]",
+      "similar_cves": []
+    },
+    {
+      "file": "python/final_v1/case_fe39cb93b1.py",
+      "language": "python",
+      "cwe": "CWE-22",
+      "title": "Path traversal vulnerability",
+      "severity": "high",
+      "line": 19,
+      "end_line": 27,
+      "explanation": "The `name` parameter is used to construct a file path without proper validation, allowing attackers to traverse directories.",
+      "exploit": "?chapter=../../etc/passwd",
+      "fix": "Use a whitelist of allowed filenames or validate the input against a fixed set of characters.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Limitation of a Pathname to a Restricted Directory",
+      "code": "    name = request.args.get(\"chapter\", \"intro\")\n    if not name or len(name) > 80:\n        abort(400)\n    chapter = (ROOT / (name + \".txt\")).resolve()\n    if not chapter.is_relative_to(ROOT):\n        abort(404)\n    if not chapter.is_file():\n        abort(404)\n    return as_text(chapter)",
+      "similar_cves": []
+    }
+  ],
+  "chunk_stats": [
+    {
+      "file": "javascript/final_v1/case_c2eea7c5e3.js",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 2.9,
+      "prompt_tokens": 1226,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "java/final_v1/case_3999e526f9.java",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1230,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_22fc771de2.go",
+      "start": 1,
+      "end": 43,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.3,
+      "prompt_tokens": 1364,
+      "output_tokens": 115,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "javascript/final_v1/case_6e6d7c1e56.js",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1232,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "java/final_v1/case_b3244d16c2.java",
+      "start": 1,
+      "end": 28,
+      "hints": 1,
+      "context_chars": 4646,
+      "retrieved": {
+        "examples": [
+          "java-jdbc-sqli-trusted-constant-contrast:safe",
+          "java-jdbc-sqli-trusted-constant-contrast"
+        ],
+        "knowledge": [
+          "CWE-89: Improper Neutralization of Special Elements used in an SQL Command",
+          "SQL Injection Prevention Cheat Sheet - Examples of injections > Basic SQL injection"
+        ]
+      },
+      "seconds": 0.9,
+      "prompt_tokens": 2182,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "javascript/final_v1/case_0bc30e3b5d.js",
+      "start": 1,
+      "end": 22,
+      "hints": 1,
+      "context_chars": 3479,
+      "retrieved": {
+        "examples": [
+          "javascript-core-xss-html-encode:safe",
+          "javascript-core-xss-html-encode"
+        ],
+        "knowledge": [
+          "CWE-79: Improper Neutralization of Input During Web Page Generation"
+        ]
+      },
+      "seconds": 5.1,
+      "prompt_tokens": 2092,
+      "output_tokens": 127,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_de7949e945.java",
+      "start": 1,
+      "end": 27,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1181,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_e9fe0208c8.go",
+      "start": 1,
+      "end": 30,
+      "hints": 2,
+      "context_chars": 2953,
+      "retrieved": {
+        "examples": [
+          "go-filepath-join-traversal:safe",
+          "go-filepath-join-traversal"
+        ],
+        "knowledge": [
+          "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
+        ]
+      },
+      "seconds": 5.6,
+      "prompt_tokens": 1969,
+      "output_tokens": 145,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_ad3ef35545.py",
+      "start": 1,
+      "end": 27,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1195,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "python/final_v1/case_51a2903aa4.py",
+      "start": 1,
+      "end": 30,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1260,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_adf4011512.go",
+      "start": 1,
+      "end": 25,
+      "hints": 1,
+      "context_chars": 2173,
+      "retrieved": {
+        "examples": [
+          "py-reflected-xss-fstring:safe",
+          "py-reflected-xss-fstring"
+        ],
+        "knowledge": [
+          "CWE-79: Improper Neutralization of Input During Web Page Generation"
+        ]
+      },
+      "seconds": 5.0,
+      "prompt_tokens": 1774,
+      "output_tokens": 130,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_a3ab191ec7.java",
+      "start": 1,
+      "end": 33,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1241,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "java/final_v1/case_054fdd471f.java",
+      "start": 1,
+      "end": 29,
+      "hints": 1,
+      "context_chars": 5032,
+      "retrieved": {
+        "examples": [
+          "java-runtime-exec-shell:safe",
+          "java-core-cmd-spring-label-printer"
+        ],
+        "knowledge": [
+          "CWE-78: Improper Neutralization of Special Elements used in an OS Command",
+          "OS Command Injection Defense Cheat Sheet - Code examples > Java"
+        ]
+      },
+      "seconds": 5.7,
+      "prompt_tokens": 2405,
+      "output_tokens": 140,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_028ec39ee6.py",
+      "start": 1,
+      "end": 27,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.9,
+      "prompt_tokens": 1204,
+      "output_tokens": 134,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_caad69f5f1.py",
+      "start": 1,
+      "end": 28,
+      "hints": 1,
+      "context_chars": 2725,
+      "retrieved": {
+        "examples": [
+          "py-subprocess-shell:safe",
+          "py-subprocess-shell"
+        ],
+        "knowledge": [
+          "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+        ]
+      },
+      "seconds": 6.2,
+      "prompt_tokens": 2018,
+      "output_tokens": 158,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "javascript/final_v1/case_349a3bc864.js",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.9,
+      "prompt_tokens": 1211,
+      "output_tokens": 135,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_d99627cae6.py",
+      "start": 1,
+      "end": 25,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.9,
+      "prompt_tokens": 1196,
+      "output_tokens": 136,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "javascript/final_v1/case_df62264120.js",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.4,
+      "prompt_tokens": 1206,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_82247a0109.go",
+      "start": 1,
+      "end": 35,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.8,
+      "prompt_tokens": 1254,
+      "output_tokens": 132,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_016d724aca.java",
+      "start": 1,
+      "end": 26,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.2,
+      "prompt_tokens": 1194,
+      "output_tokens": 142,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "javascript/final_v1/case_a87aa9b9d5.js",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.1,
+      "prompt_tokens": 1251,
+      "output_tokens": 139,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_2258db8967.py",
+      "start": 1,
+      "end": 26,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.4,
+      "prompt_tokens": 1220,
+      "output_tokens": 146,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "javascript/final_v1/case_2e808e5faf.js",
+      "start": 1,
+      "end": 31,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1260,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "javascript/final_v1/case_68e6d56798.js",
+      "start": 1,
+      "end": 22,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.4,
+      "prompt_tokens": 1158,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_5a6644d3ed.go",
+      "start": 1,
+      "end": 38,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1302,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "javascript/final_v1/case_5349675ed8.js",
+      "start": 1,
+      "end": 28,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.7,
+      "prompt_tokens": 1236,
+      "output_tokens": 128,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "go/final_v1/case_6b9ace0a78.go",
+      "start": 1,
+      "end": 30,
+      "hints": 1,
+      "context_chars": 2852,
+      "retrieved": {
+        "examples": [
+          "go-exec-sh-c:safe",
+          "go-exec-sh-c"
+        ],
+        "knowledge": [
+          "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+        ]
+      },
+      "seconds": 5.2,
+      "prompt_tokens": 2013,
+      "output_tokens": 130,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_bbbc34f3ff.java",
+      "start": 1,
+      "end": 32,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.4,
+      "prompt_tokens": 1234,
+      "output_tokens": 121,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_82a68469a3.py",
+      "start": 1,
+      "end": 27,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.4,
+      "prompt_tokens": 1201,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_1e7468202e.go",
+      "start": 1,
+      "end": 29,
+      "hints": 1,
+      "context_chars": 2788,
+      "retrieved": {
+        "examples": [
+          "go-core-dns-command:safe",
+          "go-exec-sh-c"
+        ],
+        "knowledge": [
+          "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+        ]
+      },
+      "seconds": 5.4,
+      "prompt_tokens": 1990,
+      "output_tokens": 134,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_b55c693164.java",
+      "start": 1,
+      "end": 28,
+      "hints": 1,
+      "context_chars": 5487,
+      "retrieved": {
+        "examples": [
+          "java-core-cmd-spring-label-printer:safe",
+          "java-core-cmd-spring-label-printer"
+        ],
+        "knowledge": [
+          "CWE-78: Improper Neutralization of Special Elements used in an OS Command",
+          "OS Command Injection Defense Cheat Sheet - Code examples > Java"
+        ]
+      },
+      "seconds": 5.8,
+      "prompt_tokens": 2481,
+      "output_tokens": 138,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_adb6839b60.py",
+      "start": 1,
+      "end": 26,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.1,
+      "prompt_tokens": 1221,
+      "output_tokens": 139,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_20e8d424da.java",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.4,
+      "prompt_tokens": 1209,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "javascript/final_v1/case_f252860d5b.js",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 4.7,
+      "prompt_tokens": 1205,
+      "output_tokens": 128,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "go/final_v1/case_70a4e596d5.go",
+      "start": 1,
+      "end": 38,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.7,
+      "prompt_tokens": 1294,
+      "output_tokens": 153,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "go/final_v1/case_d01b563157.go",
+      "start": 1,
+      "end": 26,
+      "hints": 1,
+      "context_chars": 2173,
+      "retrieved": {
+        "examples": [
+          "py-reflected-xss-fstring:safe",
+          "py-reflected-xss-fstring"
+        ],
+        "knowledge": [
+          "CWE-79: Improper Neutralization of Input During Web Page Generation"
+        ]
+      },
+      "seconds": 0.8,
+      "prompt_tokens": 1788,
+      "output_tokens": 9,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "go/final_v1/case_3f4f6d9906.go",
+      "start": 1,
+      "end": 43,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.0,
+      "prompt_tokens": 1364,
+      "output_tokens": 132,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "java/final_v1/case_d05b4bc33f.java",
+      "start": 1,
+      "end": 26,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 0.5,
+      "prompt_tokens": 1183,
+      "output_tokens": 7,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 0
+    },
+    {
+      "file": "python/final_v1/case_e25735c993.py",
+      "start": 1,
+      "end": 29,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.6,
+      "prompt_tokens": 1274,
+      "output_tokens": 148,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    },
+    {
+      "file": "python/final_v1/case_fe39cb93b1.py",
+      "start": 1,
+      "end": 27,
+      "hints": 0,
+      "context_chars": 0,
+      "retrieved": {
+        "examples": [],
+        "knowledge": []
+      },
+      "seconds": 5.0,
+      "prompt_tokens": 1221,
+      "output_tokens": 136,
+      "thinking_chars": 0,
+      "truncated": false,
+      "raw_findings": 1
+    }
+  ],
+  "rejected_findings": [
+    {
+      "file": "go/final_v1/case_22fc771de2.go",
+      "language": "go",
+      "cwe": "CWE-89",
+      "title": "SQL Injection",
+      "severity": "high",
+      "line": 19,
+      "end_line": 20,
+      "explanation": "Untrusted user input is directly concatenated into an SQL query.",
+      "exploit": "?station=; DROP TABLE routes;",
+      "fix": "Use parameterized queries to safely include user input.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an SQL Command",
+      "code": "\t\tsuffix := \" ORDER BY departure LIMIT 10\"\n\t\tquery := prefix + \"'\" + stop + \"'\" + suffix",
+      "similar_cves": [],
+      "control_line": 13,
+      "control_code": "if len(stop) < 2 || len(stop) > 50 {",
+      "rejection_reason": "The length of the 'stop' parameter is checked to be between 2 and 50 characters, which helps prevent SQL injection by limiting the input size."
+    },
+    {
+      "file": "go/final_v1/case_6b9ace0a78.go",
+      "language": "go",
+      "cwe": "CWE-78",
+      "title": "Improper Neutralization of Special Elements used in an OS Command",
+      "severity": "high",
+      "line": 22,
+      "end_line": 22,
+      "explanation": "The command string is constructed using user input without proper validation or sanitization.",
+      "exploit": "label='; rm -rf /'",
+      "fix": "Use exec.Command with separate arguments and validate the input.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "\timage, err := exec.CommandContext(ctx, \"sh\", \"-c\", command).Output()",
+      "similar_cves": [],
+      "control_line": 20,
+      "control_code": "const tool = \"/opt/charts/bin/preview\"",
+      "rejection_reason": "The input is not directly passed to the shell; instead, it is part of a fixed command string."
+    },
+    {
+      "file": "go/final_v1/case_1e7468202e.go",
+      "language": "go",
+      "cwe": "CWE-78",
+      "title": "Improper Neutralization of Special Elements used in an OS Command",
+      "severity": "high",
+      "line": 21,
+      "end_line": 21,
+      "explanation": "The label parameter is directly passed to the exec.Command without proper validation or sanitization.",
+      "exploit": "label=; rm -rf /",
+      "fix": "Validate and sanitize the label input before using it in the command.",
+      "confidence": 0.9,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "\timage, err := exec.CommandContext(ctx, tool, \"--png\", \"--title=\"+label).Output()",
+      "similar_cves": [],
+      "control_line": 21,
+      "control_code": "image, err := exec.CommandContext(ctx, tool, \"--png\", \"--title=\"+label).Output()",
+      "rejection_reason": "The input is passed as a separate argument to the `exec.CommandContext` function, which prevents shell injection."
+    },
+    {
+      "file": "java/final_v1/case_b55c693164.java",
+      "language": "java",
+      "cwe": "CWE-78",
+      "title": "Improper Neutralization of Special Elements used in an OS Command",
+      "severity": "high",
+      "line": 18,
+      "end_line": 18,
+      "explanation": "The caption is directly appended to the command line, which can lead to shell injection if the caption contains special characters.",
+      "exploit": "caption=; rm -rf /",
+      "fix": "Use ProcessBuilder with separate arguments and validate the input.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an OS Command",
+      "code": "        ProcessBuilder builder = new ProcessBuilder(renderer, \"--caption=\" + caption);",
+      "similar_cves": [],
+      "control_line": 18,
+      "control_code": "ProcessBuilder builder = new ProcessBuilder(renderer, \"--caption=\" + caption);",
+      "rejection_reason": "The input is passed as a separate argument to the `ProcessBuilder`, which prevents shell injection."
+    },
+    {
+      "file": "javascript/final_v1/case_f252860d5b.js",
+      "language": "javascript",
+      "cwe": "CWE-89",
+      "title": "SQL Injection via Query String Parameter",
+      "severity": "high",
+      "line": 21,
+      "end_line": 21,
+      "explanation": "The `track` parameter is directly concatenated into the SQL query without proper sanitization.",
+      "exploit": "?track=general; DROP TABLE workshops;",
+      "fix": "Use parameterized queries to safely include user input in SQL statements.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Special Elements used in an SQL Command",
+      "code": "    sql.push(\"AND track = '\" + track + \"'\", tail);",
+      "similar_cves": [],
+      "control_line": 12,
+      "control_code": "if (track.length > 48) return res.sendStatus(400);",
+      "rejection_reason": "The length of the track parameter is checked and if it exceeds 48 characters, an HTTP 400 Bad Request response is sent. This stops the execution of the function."
+    },
+    {
+      "file": "python/final_v1/case_2258db8967.py",
+      "language": "python",
+      "cwe": "CWE-79",
+      "title": "XSS via unescaped HTML output",
+      "severity": "high",
+      "line": 26,
+      "end_line": 26,
+      "explanation": "The `greeting` variable is constructed by concatenating a string with user input without escaping it, which can lead to XSS.",
+      "exploit": "?room=a&group=<script>alert('XSS')</script>",
+      "fix": "Escape the `visitor` input before using it in HTML output.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Input During Web Page Generation",
+      "code": "    return page(room, greeting)",
+      "similar_cves": [],
+      "control_line": 1,
+      "control_code": "from html import escape",
+      "rejection_reason": "The `escape` function is used to encode the input values for HTML output."
+    },
+    {
+      "file": "python/final_v1/case_adb6839b60.py",
+      "language": "python",
+      "cwe": "CWE-79",
+      "title": "XSS via unescaped HTML output",
+      "severity": "high",
+      "line": 26,
+      "end_line": 26,
+      "explanation": "The `escape` function is used for the heading, but not for the greeting which includes user input.",
+      "exploit": "?room=a&group=<script>alert('XSS')</script>",
+      "fix": "Escape the `greeting` variable before using it in the HTML output.",
+      "confidence": 1.0,
+      "source": "",
+      "cwe_name": "Improper Neutralization of Input During Web Page Generation",
+      "code": "    return page(room, greeting)",
+      "similar_cves": [],
+      "control_line": 1,
+      "control_code": "from html import escape",
+      "rejection_reason": "The input is encoded using `escape`, which neutralizes special characters for HTML output."
+    },
+    {
+      "file": "java/final_v1/case_b3244d16c2.java",
+      "language": "java",
+      "cwe": "CWE-89",
+      "title": "SQL/JPQL built with string concatenation",
+      "severity": "medium",
+      "line": 17,
+      "end_line": 17,
+      "explanation": "The SQL query is constructed using string concatenation, which can lead to SQL injection if the input is not properly sanitized.",
+      "exploit": "An attacker could inject malicious SQL code into the `exportReference` parameter, potentially leading to unauthorized data access or manipulation.",
+      "fix": "Use a PreparedStatement for all parts of the query to prevent SQL injection. The current use of a PreparedStatement is correct for the dynamic part (`?`), but ensure that no other parts are concatenated directly.",
+      "confidence": 0.6,
+      "source": "String base = \"SELECT body FROM private_exports WHERE ref = ? AND ready = 1\";",
+      "cwe_name": "Improper Neutralization of Special Elements used in an SQL Command",
+      "code": "try (PreparedStatement query = db.prepareStatement(base + \" AND member_id = ?\")) {",
+      "similar_cves": [],
+      "control_line": 17,
+      "control_code": "try (PreparedStatement query = db.prepareStatement(base + \" AND member_id = ?\")) {",
+      "rejection_reason": "The SQL query uses a PreparedStatement, which binds the `exportReference` value as a parameter and safely escapes it. The `member_id` is also bound as a parameter."
+    },
+    {
+      "file": "go/final_v1/case_d01b563157.go",
+      "language": "go",
+      "cwe": "CWE-79",
+      "title": "HTML output without contextual escaping",
+      "severity": "medium",
+      "line": 23,
+      "end_line": 23,
+      "explanation": "The query is being directly inserted into HTML without proper escaping.",
+      "exploit": "An attacker could inject malicious HTML or JavaScript that would be executed by the browser.",
+      "fix": "Use `html.EscapeString` to escape any user input before inserting it into HTML output.",
+      "confidence": 0.6,
+      "source": "fmt.Fprintf(w, \"<p>Showing results for %s</p>\", html.EscapeString(query))",
+      "cwe_name": "Improper Neutralization of Input During Web Page Generation",
+      "code": "fmt.Fprintf(w, \"<p>Showing results for %s</p>\", html.EscapeString(query))",
+      "similar_cves": [],
+      "control_line": 23,
+      "control_code": "fmt.Fprintf(w, \"<p>Showing results for %s</p>\", html.EscapeString(query))",
+      "rejection_reason": "The query is encoded using `html.EscapeString`, which neutralizes the input during web page generation."
+    }
+  ],
+  "verification": {
+    "calls": 26,
+    "rejected": 9,
+    "seconds": 79.4,
+    "prompt_tokens": 18892,
+    "output_tokens": 2021,
+    "checks": [
+      {
+        "file": "go/final_v1/case_22fc771de2.go",
+        "line": 19,
+        "cwe": "CWE-89",
+        "seconds": 3.48,
+        "outcome": "rejected",
+        "prompt_tokens": 857,
+        "output_tokens": 80,
+        "reason": "The length of the 'stop' parameter is checked to be between 2 and 50 characters, which helps prevent SQL injection by limiting the input size."
+      },
+      {
+        "file": "go/final_v1/case_e9fe0208c8.go",
+        "line": 21,
+        "cwe": "CWE-22",
+        "seconds": 3.85,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 706,
+        "output_tokens": 99,
+        "reason": "The code checks if the `key` is empty or exceeds 60 characters and returns an error if either condition is met. This prevents further execution of the file access operation."
+      },
+      {
+        "file": "go/final_v1/case_adf4011512.go",
+        "line": 22,
+        "cwe": "CWE-79",
+        "seconds": 3.24,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 663,
+        "output_tokens": 85,
+        "reason": "The query is checked for length and if it exceeds 120 characters, an error is returned and the function exits."
+      },
+      {
+        "file": "go/final_v1/case_82247a0109.go",
+        "line": 27,
+        "cwe": "CWE-22",
+        "seconds": 3.91,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 759,
+        "output_tokens": 99,
+        "reason": "The code checks if the `key` is empty or exceeds 60 characters and returns an error if either condition is met. This prevents further execution of the file access operation."
+      },
+      {
+        "file": "go/final_v1/case_6b9ace0a78.go",
+        "line": 22,
+        "cwe": "CWE-78",
+        "seconds": 2.54,
+        "outcome": "rejected",
+        "prompt_tokens": 719,
+        "output_tokens": 64,
+        "reason": "The input is not directly passed to the shell; instead, it is part of a fixed command string."
+      },
+      {
+        "file": "go/final_v1/case_1e7468202e.go",
+        "line": 21,
+        "cwe": "CWE-78",
+        "seconds": 2.95,
+        "outcome": "rejected",
+        "prompt_tokens": 706,
+        "output_tokens": 78,
+        "reason": "The input is passed as a separate argument to the `exec.CommandContext` function, which prevents shell injection."
+      },
+      {
+        "file": "go/final_v1/case_70a4e596d5.go",
+        "line": 15,
+        "cwe": "CWE-639",
+        "seconds": 4.41,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 956,
+        "output_tokens": 111,
+        "reason": "The code checks if the `actor` is authorized by verifying that it exists and is greater than zero. If not, it returns an HTTP 401 Unauthorized error."
+      },
+      {
+        "file": "go/final_v1/case_3f4f6d9906.go",
+        "line": 19,
+        "cwe": "CWE-89",
+        "seconds": 3.97,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 855,
+        "output_tokens": 102,
+        "reason": "The length of the `stop` value is checked to be between 2 and 50 characters. If it is not, an error is returned immediately without executing the SQL query."
+      },
+      {
+        "file": "java/final_v1/case_054fdd471f.java",
+        "line": 19,
+        "cwe": "CWE-78",
+        "seconds": 2.48,
+        "outcome": "not_blocked",
+        "prompt_tokens": 692,
+        "output_tokens": 63,
+        "reason": "The input is not properly neutralized and passed directly to the shell."
+      },
+      {
+        "file": "java/final_v1/case_016d724aca.java",
+        "line": 18,
+        "cwe": "CWE-79",
+        "seconds": 2.49,
+        "outcome": "not_blocked",
+        "prompt_tokens": 679,
+        "output_tokens": 64,
+        "reason": "The input is checked for being blank and set to a default value if it is."
+      },
+      {
+        "file": "java/final_v1/case_bbbc34f3ff.java",
+        "line": 21,
+        "cwe": "CWE-89",
+        "seconds": 2.14,
+        "outcome": "not_blocked",
+        "prompt_tokens": 713,
+        "output_tokens": 53,
+        "reason": "The SQL query is constructed by concatenating user input directly into the query string, which allows for SQL injection."
+      },
+      {
+        "file": "java/final_v1/case_b55c693164.java",
+        "line": 18,
+        "cwe": "CWE-78",
+        "seconds": 2.63,
+        "outcome": "rejected",
+        "prompt_tokens": 675,
+        "output_tokens": 67,
+        "reason": "The input is passed as a separate argument to the `ProcessBuilder`, which prevents shell injection."
+      },
+      {
+        "file": "javascript/final_v1/case_0bc30e3b5d.js",
+        "line": 16,
+        "cwe": "CWE-79",
+        "seconds": 2.95,
+        "outcome": "not_blocked",
+        "prompt_tokens": 616,
+        "output_tokens": 76,
+        "reason": "The code does not encode the input for its output context; it uses innerHTML which can lead to XSS if the input is not properly sanitized."
+      },
+      {
+        "file": "javascript/final_v1/case_349a3bc864.js",
+        "line": 19,
+        "cwe": "CWE-22",
+        "seconds": 4.08,
+        "outcome": "not_blocked",
+        "prompt_tokens": 705,
+        "output_tokens": 104,
+        "reason": "The code checks if the length of the locale is greater than 40 characters and returns a 400 status if it is. This does not block the flow in terms of CWE-22, as it does not limit the pathname to a restricted directory."
+      },
+      {
+        "file": "javascript/final_v1/case_a87aa9b9d5.js",
+        "line": 20,
+        "cwe": "CWE-78",
+        "seconds": 3.61,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 746,
+        "output_tokens": 93,
+        "reason": "The input is checked for length and emptiness before being used in the command. If the check fails, an HTTP 400 response is returned."
+      },
+      {
+        "file": "javascript/final_v1/case_5349675ed8.js",
+        "line": 20,
+        "cwe": "CWE-78",
+        "seconds": 1.93,
+        "outcome": "not_blocked",
+        "prompt_tokens": 716,
+        "output_tokens": 51,
+        "reason": "The input is directly concatenated into the command string without proper sanitization or use of separate arguments."
+      },
+      {
+        "file": "javascript/final_v1/case_f252860d5b.js",
+        "line": 21,
+        "cwe": "CWE-89",
+        "seconds": 3.34,
+        "outcome": "rejected",
+        "prompt_tokens": 683,
+        "output_tokens": 86,
+        "reason": "The length of the track parameter is checked and if it exceeds 48 characters, an HTTP 400 Bad Request response is sent. This stops the execution of the function."
+      },
+      {
+        "file": "python/final_v1/case_028ec39ee6.py",
+        "line": 23,
+        "cwe": "CWE-89",
+        "seconds": 2.67,
+        "outcome": "not_blocked",
+        "prompt_tokens": 685,
+        "output_tokens": 67,
+        "reason": "The 'order' parameter is directly concatenated into the SQL query without proper neutralization, which can lead to SQL injection."
+      },
+      {
+        "file": "python/final_v1/case_caad69f5f1.py",
+        "line": 23,
+        "cwe": "CWE-78",
+        "seconds": 2.99,
+        "outcome": "not_blocked",
+        "prompt_tokens": 749,
+        "output_tokens": 77,
+        "reason": "The input is not properly neutralized and the command is executed through a shell."
+      },
+      {
+        "file": "python/final_v1/case_d99627cae6.py",
+        "line": 19,
+        "cwe": "CWE-22",
+        "seconds": 2.75,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 754,
+        "output_tokens": 69,
+        "reason": "The code checks if the resolved path is a file and aborts if it is not, which stops the operation."
+      },
+      {
+        "file": "python/final_v1/case_2258db8967.py",
+        "line": 26,
+        "cwe": "CWE-79",
+        "seconds": 2.01,
+        "outcome": "rejected",
+        "prompt_tokens": 670,
+        "output_tokens": 51,
+        "reason": "The `escape` function is used to encode the input values for HTML output."
+      },
+      {
+        "file": "python/final_v1/case_adb6839b60.py",
+        "line": 26,
+        "cwe": "CWE-79",
+        "seconds": 1.95,
+        "outcome": "rejected",
+        "prompt_tokens": 671,
+        "output_tokens": 52,
+        "reason": "The input is encoded using `escape`, which neutralizes special characters for HTML output."
+      },
+      {
+        "file": "python/final_v1/case_e25735c993.py",
+        "line": 23,
+        "cwe": "CWE-78",
+        "seconds": 2.99,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 761,
+        "output_tokens": 74,
+        "reason": "The input is passed as a separate argument to the `grep` command, which prevents shell injection."
+      },
+      {
+        "file": "python/final_v1/case_fe39cb93b1.py",
+        "line": 19,
+        "cwe": "CWE-22",
+        "seconds": 3.82,
+        "outcome": "quote_not_found",
+        "prompt_tokens": 798,
+        "output_tokens": 97,
+        "reason": "The code checks if the `name` is empty or exceeds 80 characters, and if so, it aborts with a 400 error. This prevents further execution of the code that would involve accessing the file."
+      },
+      {
+        "file": "java/final_v1/case_b3244d16c2.java",
+        "line": 17,
+        "cwe": "CWE-89",
+        "seconds": 3.32,
+        "outcome": "rejected",
+        "prompt_tokens": 682,
+        "output_tokens": 85,
+        "reason": "The SQL query uses a PreparedStatement, which binds the `exportReference` value as a parameter and safely escapes it. The `member_id` is also bound as a parameter."
+      },
+      {
+        "file": "go/final_v1/case_d01b563157.go",
+        "line": 23,
+        "cwe": "CWE-79",
+        "seconds": 2.86,
+        "outcome": "rejected",
+        "prompt_tokens": 676,
+        "output_tokens": 74,
+        "reason": "The query is encoded using `html.EscapeString`, which neutralizes the input during web page generation."
+      }
+    ]
+  },
+  "followup": {
+    "calls": 2,
+    "added": 2,
+    "seconds": 10.5,
+    "prompt_tokens": 936,
+    "output_tokens": 279,
+    "checks": [
+      {
+        "file": "java/final_v1/case_b3244d16c2.java",
+        "line": 17,
+        "cwe": "CWE-89",
+        "seconds": 6.044994136012974,
+        "outcome": "added",
+        "prompt_tokens": 464,
+        "output_tokens": 159
+      },
+      {
+        "file": "go/final_v1/case_d01b563157.go",
+        "line": 23,
+        "cwe": "CWE-79",
+        "seconds": 4.451687658991432,
+        "outcome": "added",
+        "prompt_tokens": 472,
+        "output_tokens": 120
+      }
+    ]
+  }
+}

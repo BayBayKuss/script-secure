@@ -36,6 +36,7 @@ Her dil, benchmark raporlarında ayrı dil olarak kalır. TypeScript ve Kotlin i
 
 - `dev`: 84 kaynak dosyası; 42 açık ve 42 güvenli dosya. Dokuz dilin her birinde beş CWE için en az bir gözden geçirilmiş açık/güvenli çift bulunur. Ek eski geliştirme örnekleri birden fazla CWE içerebilir.
 - `holdout`: 90 kaynak dosyası; 45 açık ve 45 güvenli dosya. Dokuz dil × beş CWE matrisindeki her hücrede bir açık/güvenli çift vardır. `holdout_v4` ve `holdout_v6` vakaları geliştirme kümesindeki yeni çiftlerden farklı API/kod akışları kullanır.
+- `final_v1`: 40 kaynak dosyası; 20 açık ve 20 güvenli dosya. Dört dil (Python, JavaScript, Java, Go) × beş CWE matrisindeki her hücrede bir açık/güvenli çift vardır. Dosyalar ayarlar dondurulana kadar yayımlanmadı ve ayar yapmak için kullanılmadı.
 - `baseline`: Önceden çalıştırılmış 50 dosyalık eski holdout. Bu tarihsel ölçüm 10 Aralık 2026'da alındı; artık son başarı ölçümü değildir ve ayar yapmak için kullanılmamalıdır.
 
 Bir çiftin güvenli ve açık dosyaları aynı split ve `case_group_id` içinde tutulur. Validator ayrıca kaynak kodu hash'lerini, marker etiketlerini, CWE bilgisini, çift eşleşmesini ve dil/CWE matrisini denetler. İlk projeden gelen 14 geliştirme dosyasının upstream kökeni bilinmiyor; bunlar geliştirme split'inde tutulur. Validator bu köken belirsizliğini bildirirken yerel vaka gruplarının, hash'lerin ve split atamasının kontrollerini de yapar.
@@ -79,7 +80,7 @@ Raporlardaki TP/FP/FN ve precision/recall/F1 hem toplam hem dil ve CWE kırılı
 
 ## Dosya adı sızıntısı ve geçerli ölçümler
 
-10 Aralık 2026 tarihli geliştirme ve holdout sonuçları geçersizdir. Model, kaynak dosyanın adından beklenen sınıfı ve CWE numarasını öğrenebiliyordu. Eski skorlar sunumda veya model karşılaştırmasında kullanılmamalıdır. Yeni bir final skoru henüz yayımlanmadı.
+10 Aralık 2026 tarihli geliştirme ve holdout sonuçları geçersizdir. Model, kaynak dosyanın adından beklenen sınıfı ve CWE numarasını öğrenebiliyordu. Eski skorlar sunumda veya model karşılaştırmasında kullanılmamalıdır. Geçerli final sonucu aşağıdaki "27 Aralık 2026: final testi" bölümündedir.
 
 `bench`, split ve `--only` seçimini gerçek yollarla yapar. Etiketleri temizlenmiş dosyaları geçici bir dizine kopyalayıp tarayıcıya yalnızca `java/file_012.java` gibi adlar verir. Dosyalar, açık ve güvenli örneklerin tek ve çift numaralara denk gelmesini önlemek için yolun SHA-256 özetine göre sıralanır. Bulgular, parça istatistikleri, hatalar ve isteğe bağlı JSONL izleri özgün yollara geri çevrilir. Bu işlem yalnızca `bench` için geçerlidir. Etiketli kaynakları doğrudan `scan` ile değerlendirmeyin.
 
@@ -124,6 +125,25 @@ Bulguları gizleyebilen statik filtreler varsayılan olarak kapatıldı, HTML ç
 - 161 çiftli sürüm eski holdout kümesinde yeniden ölçülmedi.
 - Holdout sonuçları daha önce incelendiği için bu satır bağımsız final skoru değildir.
 - Ölçümler bench ile aynı puanlamayı ve nötr adları kullanan ayrı bir betikle alındı. `bench` koşularında dosya sırası farklı olduğundan küçük farklar görülebilir.
+
+## 27 Aralık 2026: final testi
+
+`final_v1` dosyaları iki sürümde birer kez tarandı. Her iki sürüm de dosyalar yayımlanmadan önce dondurulmuştu. Sonuçlar görüldükten sonra ayar değiştirilmedi. Model hatası veya kırpılan yanıt yoktu.
+
+| Koşu | TP | FP | FN | Precision | Recall | F1 | Yanlış alarm alan güvenli dosya |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **İlk final koşusu**, sürüm `6584587` ([rapor](reports/bench_qwen2.5-coder-7b_rag-hints-followup-verify_20261227-205912.json)) | 11 | 2 | 9 | 0,846 | 0,550 | 0,667 | 1 / 20 |
+| **Teslim edilen sürüm**, `19af34a` ile aynı kod ve bilgi tabanı ([rapor](reports/bench_qwen2.5-coder-7b_rag-hints-followup-verify_20261227-212559.json)) | 12 | 5 | 8 | 0,706 | 0,600 | 0,649 | 5 / 20 |
+
+İkinci raporda `git_commit` değeri `14825ab` görünür. Bu kayıt `19af34a` üzerine yalnızca test dosyalarını ve ilk final raporunu ekler.
+
+- İki koşu farklı bilgisayarlarda yapıldı. 40 dosyanın 30'unda statik ipucu bulunmadığı için modele RAG bağlamı verilmedi. İki koşu arasındaki farkların çoğu bu dosyalardadır ve yeni örnek çiftlerinden kaynaklanamaz. Bu nedenle tablo iki bilgi tabanından birinin daha iyi olduğunu göstermez.
+- Final F1 değeri `dev` kümesindeki yaklaşık 0,85'ten belirgin biçimde düşüktür. Ayarlar `dev` ile yapıldığından `dev` sonucu iyimserdir.
+- İlk koşuda kaçan 9 açığın 4'ü hiç bulunmadı, 4'ü bulundu ama ikinci kontrolde yanlışlıkla elendi, 1'i ise iki satır yukarıda bildirildiği için eşleşmedi. İkinci kontrol aynı koşuda 5 yanlış alarmı da eledi.
+- En zayıf tür CWE-639'dur (sahiplik kontrolü): iki koşuda da 4 açığın 1'i bulundu.
+- Her dil/CWE hücresinde tek bir açık vardır. Sonuç küçük bir örneklemdir ve dil bazında başarı iddiası için yeterli değildir. PHP, C#, Ruby, TypeScript ve Kotlin bu testte yoktur.
+
+Bilinen iki geliştirme yönü: ipucu olmayan dosyalara da yararlı bağlam getirmek ve ikinci kontrolün gerçek açıkları elemesini azaltmak. Bundan sonra yapılacak ayarlar için `final_v1` bağımsız test sayılmaz; yeni ve görülmemiş vakalar gerekir.
 
 ## Kapsam dışı ve destek iddiası
 

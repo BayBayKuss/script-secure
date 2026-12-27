@@ -56,6 +56,15 @@ python -m unittest discover -s tests
 
 Çok dilli benchmark kapsamı, dev/holdout ayrımı, etiket doğrulama ve tekrarlanabilir model çalıştırma komutları için [benchmark protokolüne](BENCHMARK_PROTOCOL.md) bakın. Benchmark, dokuz hedef dilde beş CWE ailesini içerir; test derinliği ve vaka sayısı protokolde açıklanır.
 
+**Final sonucu.** Ayarlarda kullanılmamış 40 dosyada (20 açık, 20 güvenli; 4 dil, 5 CWE):
+
+| Koşu | Precision | Recall | F1 |
+|---|---:|---:|---:|
+| İlk final koşusu (`6584587`) | 0,846 | 0,550 | 0,667 |
+| Teslim edilen sürüm | 0,706 | 0,600 | 0,649 |
+
+Araç açıkların yaklaşık yarısını kaçırır; insan incelemesinin yerini tutmaz. Ayrıntılar ve sınırlar [protokoldedir](BENCHMARK_PROTOCOL.md).
+
 **Ölçüm notu.** Eski benchmark sonuçlarında dosya adları beklenen cevabı açığa çıkardığı için bu sonuçları kullanmayın. `bench` artık modele nötr adlar gönderir. `compare` yalnızca `neutral-v1` raporlarını karşılaştırır.
 
 ## Lisans ve veri kaynakları
