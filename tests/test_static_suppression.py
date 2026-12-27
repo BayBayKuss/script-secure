@@ -23,6 +23,7 @@ class StaticSuppressionTests(unittest.TestCase):
         scanner.use_rag = False
         scanner.use_hints = False
         scanner.retriever = None
+        scanner.verifier = None
         scanner.cwe_names = {}
         def analyze(**kwargs):
             cwe = "CWE-89" if kwargs["language"] == "java" and "sql" in kwargs["rel_path"] else "CWE-78"
