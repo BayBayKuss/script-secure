@@ -225,8 +225,8 @@ def _scan_blind(scanner: Scanner, cases: Path, labels: dict[str, list[dict]],
     result.files = [originals[path] for path in result.files]
     for finding in result.findings:
         finding.file = originals[finding.file]
-    for chunk in result.chunk_stats:
-        chunk["file"] = originals[chunk["file"]]
+    for record in result.chunk_stats + result.rejected_findings + result.verification.get("checks", []):
+        record["file"] = originals[record["file"]]
     for index, error in enumerate(result.errors):
         path, sep, detail = error.partition(":")
         result.errors[index] = originals.get(path, path) + sep + detail

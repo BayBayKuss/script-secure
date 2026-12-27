@@ -99,6 +99,22 @@ WSL'de 84 dosyalık `dev` kümesi üzerinde `qwen2.5-coder:7b`, `bge-m3:latest`,
 
 Koşuda kullanılan [kaynak sürümü](https://github.com/BayBayKuss/script-secure/tree/085728f) ZIP'ten açıldı. Arşivde `.git` bulunmadığından rapordaki `git_commit` boştur. Veri kümesinin `corpus_sha256` değeri `b9da3be727144046a5abd88fcc42806c2158474fdc11106d8f0381fd533b4e34` olarak kaydedildi.
 
+## 27 Aralık 2026: ikinci kontrol adımından sonra
+
+Bulguları gizleyebilen statik filtreler varsayılan olarak kapatıldı, HTML çıktısını anlatan CWE-89 etiketleri CWE-79 olarak düzeltildi ve her bulguyu yeniden soran ikinci kontrol adımı eklendi. Ayarlar yalnızca `dev` kümesiyle yapıldı. Tablodaki koşularda dosya adları nötrdü, model hatası veya kırpılan yanıt yoktu. Tek istisna: "RAG kapalı" koşusunda bir yanıt kırpıldı.
+
+| Küme | Sürüm | TP | FP | FN | Precision | Recall | F1 | Yanlış alarm alan güvenli dosya |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| dev | İkinci kontrol kapalı | 70 | 39 | 12 | 0,642 | 0,854 | 0,733 | 28 / 42 |
+| dev | **İkinci kontrol açık (varsayılan)** | 68 | 14 | 14 | 0,829 | 0,829 | 0,829 | 11 / 42 |
+| dev | İkinci kontrol açık, RAG kapalı | 68 | 8 | 14 | 0,895 | 0,829 | 0,861 | 6 / 42 |
+| holdout (regresyon) | **İkinci kontrol açık (varsayılan)** | 44 | 11 | 1 | 0,800 | 0,978 | 0,880 | 11 / 45 |
+
+- İkinci kontrol `dev` kümesinde 27 bulguyu eledi. Bunların 25'i yanlış alarm, 2'si gerçek açıktı.
+- RAG bu küçük kümede doğruluğu artırmadı.
+- Holdout sonuçları daha önce incelendiği için bu satır bağımsız final skoru değildir.
+- Ölçümler bench ile aynı puanlamayı ve nötr adları kullanan ayrı bir betikle alındı. `bench` koşularında dosya sırası farklı olduğundan küçük farklar görülebilir.
+
 ## Kapsam dışı ve destek iddiası
 
 Bu benchmark C ve C++ dillerini kapsamaz; bu uzantılar mevcut dil algılayıcıda ve README'deki destek listesinde yoktur. Bir dilin uzantısının tanınması, o dilde güvenlik tespitinin doğrulandığı anlamına gelmez. Son teslimde yalnızca gerçekten çalıştırılan dil/CWE hücreleri ve vaka sayıları doğrulanmış kapsam olarak belirtilmelidir.

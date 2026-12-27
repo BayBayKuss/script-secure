@@ -76,6 +76,16 @@ class BlindBenchmarkTests(unittest.TestCase):
         self.assertEqual(report["files"], 1)
         self.assertEqual(report["errors"], [f"{self.negative}:1-1: not reachable: offline"])
 
+    @patch("vulnscan.scanner.OllamaClient.from_config")
+    def test_rejected_findings_use_source_paths(self, client):
+        self.cfg["scan"]["verify_findings"] = True
+        finding = {"findings": [{"line": 1, "cwe": "CWE-79"}]}
+        verdict = {"control_line": 1, "control_quote": "class Second {}", "reason": "r", "verdict": "blocked"}
+        client.return_value.chat.side_effect = [ChatResult(json.dumps(item), "", 5, 1, 0) for item in (finding, verdict)]
+        report = run_benchmark(self.cfg, only="round_safe", use_rag=False, console=self.console)
+        self.assertEqual([r["file"] for r in report["rejected_findings"]], [self.negative])
+        self.assertEqual([c["file"] for c in report["verification"]["checks"]], [self.negative])
+
     def test_two_alarms_on_one_safe_file_count_as_one_affected_file(self):
         findings = [{"file": self.negative, "line": n, "cwe": "CWE-79", "confidence": 1, "title": ""}
                     for n in (1, 10)]

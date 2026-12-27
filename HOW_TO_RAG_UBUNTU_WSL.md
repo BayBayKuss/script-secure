@@ -57,11 +57,11 @@ cd ~/projects/script-secure
 ls config.toml requirements.txt demo/shop_api.py
 ```
 
-Dizin zaten varsa yeni bir ad seçin ve aşağıdaki yollarda da aynı adı kullanın. ZIP yerine Git ile kurmak için yukarıdaki arşiv adımlarını atlayıp teslim sürümünü içeren dalı klonlayın.
+Dizin zaten varsa yeni bir ad seçin ve aşağıdaki yollarda da aynı adı kullanın. ZIP yerine Git ile kurmak için yukarıdaki arşiv adımlarını atlayıp depoyu klonlayın.
 
 ```bash
 mkdir -p ~/projects
-git clone -b furkan/blind-evaluation-demo https://github.com/BayBayKuss/script-secure.git ~/projects/script-secure
+git clone https://github.com/BayBayKuss/script-secure.git ~/projects/script-secure
 cd ~/projects/script-secure
 ```
 

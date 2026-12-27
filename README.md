@@ -21,6 +21,8 @@ Desteklenen hedef diller: Python, JavaScript/TypeScript, Java/Kotlin, PHP, C#, G
 2. Metin parçaları için embedding üretip yerel ChromaDB indeksini oluştur (`ingest`).
 3. Kod dosyasını tara: statik ipuçları ve hibrit arama ilgili bağlamı seçer; yerel LLM Markdown, JSON ve SARIF raporları üretir.
 
+4. Her bulgu için modele ikinci bir soru sor: kodda bu akışı engelleyen bir kontrol var mı? Bulgu yalnızca modelin alıntıladığı satır kodda gerçekten varsa elenir. Elenenler JSON ve Markdown raporlarında ayrıca listelenir. Bu adım `--no-verify-findings` ile kapatılabilir.
+
 RAG model ağırlıklarını eğitmez veya değiştirmez. İndeksleme ve örnek tarama adımları [Ubuntu/WSL rehberinde](HOW_TO_RAG_UBUNTU_WSL.md) anlatılmıştır.
 
 ## Teslim dosyaları
