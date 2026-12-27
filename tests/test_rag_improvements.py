@@ -344,10 +344,31 @@ class SplitTests(unittest.TestCase):
                 safe, = [record["safe_counterexample"]]
                 self.assertTrue(safe["mitigation"])
 
+    def test_final_v1_has_one_pair_per_language_and_cwe(self):
+        import json
+        from collections import Counter
+        splits = json.loads(resolve("benchmark/splits.json").read_text())
+        records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
+        final = [r for r in records if r["split"] == "final_v1"]
+        self.assertEqual(sorted(r["path"] for r in final), sorted(splits["final_v1"]))
+        for name in ("dev", "holdout", "baseline"):
+            self.assertTrue(set(splits["final_v1"]).isdisjoint(splits[name]))
+        observed = Counter()
+        for r in final:
+            self.assertIn("/final_v1/", r["path"])
+            self.assertTrue(r["source_group_verified"] and r["provenance_reviewed"])
+            item, = r["vulnerabilities"] or [r["safe_counterexample"]]
+            observed[r["language"], item["cwe"], r["expected"]] += 1
+        expected = Counter((lang, cwe, label)
+                           for lang in ("go", "java", "javascript", "python")
+                           for cwe in ("CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-639")
+                           for label in ("safe", "vulnerable"))
+        self.assertEqual(observed, expected)
+
     def test_legacy_dev_provenance_records_git_evidence_and_unknown_origin(self):
         import json
         records = [json.loads(line) for line in resolve("benchmark/manifest.jsonl").read_text().splitlines()]
-        self.assertEqual(len(records), 224)
+        self.assertEqual(len(records), 264)
         self.assertTrue(all(r["review_status"] == "reviewed" for r in records))
         dev = [r for r in records if r["split"] == "dev"]
         self.assertTrue(all(r["provenance_reviewed"] for r in dev))

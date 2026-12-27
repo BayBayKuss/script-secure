@@ -249,6 +249,62 @@ HOLDOUT_LANGUAGE_FRAMEWORKS = {
 }
 
 
+# The sealed final_v1 archive uses opaque names. Keep its pair assignments
+# independent of the model's predictions and of file ordering.
+# (language, CWE): (positive ID, negative ID, input, operation, safe control)
+FINAL_PAIRS = {
+    ("go", "CWE-22"): ("e9fe0208c8", "82247a0109", "icon key", "icon read", "os.OpenRoot confines reads"),
+    ("go", "CWE-78"): ("6b9ace0a78", "1e7468202e", "chart label", "chart process", "direct argv execution"),
+    ("go", "CWE-79"): ("adf4011512", "d01b563157", "search query", "HTML output", "html.EscapeString"),
+    ("go", "CWE-89"): ("22fc771de2", "3f4f6d9906", "stop", "SQL query", "bound stop parameter"),
+    ("go", "CWE-639"): ("70a4e596d5", "5a6644d3ed", "entry ID", "entry deletion", "author predicate"),
+    ("java", "CWE-22"): ("d05b4bc33f", "20e8d424da", "edition", "bulletin read", "real path boundary check"),
+    ("java", "CWE-78"): ("054fdd471f", "b55c693164", "caption", "renderer process", "direct ProcessBuilder arguments"),
+    ("java", "CWE-79"): ("016d724aca", "3999e526f9", "course", "HTML output", "HTML text escaping"),
+    ("java", "CWE-89"): ("bbbc34f3ff", "a3ab191ec7", "city", "JDBC query", "bound city parameter"),
+    ("java", "CWE-639"): ("de7949e945", "b3244d16c2", "export reference", "export lookup", "member predicate"),
+    ("javascript", "CWE-22"): ("349a3bc864", "2e808e5faf", "locale", "translation read", "fixed filename map"),
+    ("javascript", "CWE-78"): ("5349675ed8", "a87aa9b9d5", "term", "whatis process", "execFile argument array"),
+    ("javascript", "CWE-79"): ("0bc30e3b5d", "68e6d56798", "collection", "DOM output", "textContent"),
+    ("javascript", "CWE-89"): ("f252860d5b", "df62264120", "track", "SQL query", "bound track parameter"),
+    ("javascript", "CWE-639"): ("c2eea7c5e3", "6e6d7c1e56", "reminder key", "reminder update", "owner predicate"),
+    ("python", "CWE-22"): ("d99627cae6", "fe39cb93b1", "chapter name", "manual read", "resolved path boundary check"),
+    ("python", "CWE-78"): ("caad69f5f1", "e25735c993", "word", "grep process", "argument list with shell disabled"),
+    ("python", "CWE-79"): ("2258db8967", "adb6839b60", "visitor", "HTML output", "html.escape"),
+    ("python", "CWE-89"): ("028ec39ee6", "51a2903aa4", "sort key", "SQL ordering", "fixed sort expression map"),
+    ("python", "CWE-639"): ("ad3ef35545", "82a68469a3", "claim ID", "claim lookup", "employee predicate"),
+}
+
+
+def final_metadata(rel: str, language: str, findings: list[dict]) -> dict:
+    stem = Path(rel).stem
+    for (lang, cwe), (positive, negative, source, sink, control) in FINAL_PAIRS.items():
+        if lang != language or stem not in (f"case_{positive}", f"case_{negative}"):
+            continue
+        expected = [cwe] if stem == f"case_{positive}" else []
+        if [item["cwe"] for item in findings] != expected:
+            raise ValueError(f"final_v1 markers disagree with archived labels: {rel}")
+        group = f"pair:{lang}/final_v1/{cwe}"
+        framework = {"go": "Go net/http", "java": "Java SE", "python": "Flask",
+                     "javascript": "Browser DOM" if cwe == "CWE-79" else "Node.js"}[lang]
+        flow = {"source_kind": source, "sink_kind": sink,
+                "mitigation": "none_in_vulnerable_flow" if findings else control}
+        record = {
+            **flow, "framework": framework, "case_group_id": group,
+            "provenance": "team_authored_synthetic_fixture", "source_revision": "final_v1",
+            "license": "MIT (repository license; synthetic fixture)",
+            "source_group_id": f"synthetic-pair:{group}", "source_group_verified": True,
+            "provenance_reviewed": True, "review_status": "reviewed",
+            "review_note": "Checked archived labels and compared the paired input, operation and control.",
+        }
+        if findings:
+            record["vulnerabilities"] = [{**findings[0], **flow}]
+        else:
+            record["safe_counterexample"] = {"cwe": cwe, **flow}
+        return record
+    raise ValueError(f"unknown final_v1 fixture: {rel}")
+
+
 def labels_for(text: str) -> list[dict]:
     """Match evaluate.build_cases' rule for joining nearby markers of the same CWE."""
     _, marks = strip_markers(text)
@@ -430,7 +486,8 @@ def generate() -> list[dict]:
     src = resolve(cfg["bench"]["src_dir"])
     split_data = json.loads(resolve("benchmark/splits.json").read_text(encoding="utf-8"))
     split_by_path = {path: split for split, paths in split_data.items() for path in paths}
-    files = sorted(p for p in src.rglob("*") if p.is_file() and detect_language(p))
+    # Keep manifest order identical on Windows and Linux.
+    files = sorted((p for p in src.rglob("*") if p.is_file() and detect_language(p)), key=lambda p: p.parts)
     rels = {p.relative_to(src).as_posix() for p in files}
     unknown = set(split_by_path) - rels
     if unknown:
@@ -472,6 +529,8 @@ def generate() -> list[dict]:
                       or reviewed_dev_provenance(rel, group_id) or {})
         record.update(reviewed_dev_pair_metadata(rel, detect_language(path), findings, group_id) or {})
         record.update(reviewed_initial_pair_metadata(rel, findings, group_id) or {})
+        if path.parent.name == "final_v1":
+            record.update(final_metadata(rel, record["language"], findings))
         records.append(record)
     return records
 
